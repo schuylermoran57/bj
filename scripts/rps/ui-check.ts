@@ -4,9 +4,10 @@
  * Restores contracts/broadcast/local.json so this deploy does not replace a developer's file.
  */
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
-import { existsSync, openSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createConnection } from 'node:net';
-import { join } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import { delimiter, dirname, join } from 'node:path';
 import { chromium, type Page } from 'playwright';
 
 const ROOT = join(import.meta.dirname, '../..');
@@ -15,6 +16,9 @@ const PAGE = 'http://127.0.0.1:4179/rps';
 const ANVIL_PORT = 18545;
 const VITE_PORT = 4179;
 const JSON_PATH = join(ROOT, 'contracts/broadcast/local.json');
+const ANVIL_LOG = join(tmpdir(), 'rps-ui-anvil.log');
+const VITE_LOG = join(tmpdir(), 'rps-ui-vite.log');
+const SCREENSHOT_PATH = join(tmpdir(), 'rps-ui.png');
 const ALICE = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
 const BOB = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
 const FEE = '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC';
@@ -22,7 +26,7 @@ const ALICE_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f
 
 const env = {
   ...process.env,
-  PATH: `${process.env.HOME ?? ''}/.foundry/bin:${process.env.PATH ?? ''}`,
+  PATH: `${join(homedir(), '.foundry', 'bin')}${delimiter}${process.env.PATH ?? ''}`,
 };
 
 async function main(): Promise<void> {
@@ -35,13 +39,13 @@ async function main(): Promise<void> {
   let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
 
   try {
-    anvil = start('anvil', ['--host', '127.0.0.1', '--port', String(ANVIL_PORT), '--chain-id', '31337'], '/tmp/rps-ui-anvil.log');
+    anvil = start('anvil', ['--host', '127.0.0.1', '--port', String(ANVIL_PORT), '--chain-id', '31337'], ANVIL_LOG);
     await waitForChain();
     deploy();
     const addresses = JSON.parse(readFileSync(JSON_PATH, 'utf8')) as { usdc: string; rps: string; chainId: number };
     if (addresses.chainId !== 31337) throw new Error(`Deploy wrote chain ${addresses.chainId}.`);
 
-    vite = start(process.execPath, [join(ROOT, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(VITE_PORT), '--strictPort'], '/tmp/rps-ui-vite.log', {
+    vite = start(process.execPath, [join(ROOT, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(VITE_PORT), '--strictPort'], VITE_LOG, {
       VITE_RPS_CHAIN_ID: '31337',
       VITE_RPS_RPC_URL: RPC,
       VITE_RPS_ADDRESS: addresses.rps,
@@ -54,7 +58,7 @@ async function main(): Promise<void> {
     try {
       await play(page, addresses.usdc, addresses.rps);
     } catch (error) {
-      await page.screenshot({ path: '/tmp/rps-ui.png', fullPage: true }).catch(() => undefined);
+      await page.screenshot({ path: SCREENSHOT_PATH, fullPage: true }).catch(() => undefined);
       const text = await page.locator('body').innerText().catch(() => '');
       console.error(text);
       throw error;
@@ -162,6 +166,7 @@ async function waitText(page: Page, id: string, expected: string): Promise<void>
 }
 
 function deploy(): void {
+  mkdirSync(dirname(JSON_PATH), { recursive: true });
   const result = execFileSync(
     'forge',
     ['script', 'script/Deploy.s.sol:Deploy', '--rpc-url', RPC, '--broadcast', '--private-key', ALICE_KEY],

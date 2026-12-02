@@ -14,5 +14,5 @@
     "isolatedModules": true,
     "useUnknownInCatchVariables": true
   },
-  "include": ["src", "tests", "scripts/rps/ui-check.ts", "vite.config.ts", "vitest.config.ts"]
+  "include": ["src", "tests", "scripts/pvp/gen-hands.ts", "scripts/pvp/ui-check.ts", "scripts/rps/ui-check.ts", "vite.config.ts", "vitest.config.ts", "vitest.unit.config.ts"]
 }

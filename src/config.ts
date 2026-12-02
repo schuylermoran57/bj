@@ -4,12 +4,15 @@ export interface Config {
   port: number;
   leaderboardDatabaseUrl: string;
   adminDatabaseUrl: string;
+  pvpDatabaseUrl: string;
   adminUsername: string;
   adminPassword: string;
   staticDir: string;
   cookieSecure: boolean;
   /** CSP origin for the RPS page. Empty when RPS_RPC_URL is unset or invalid. */
   rpsRpcUrl: string;
+  /** CSP origin for the PvP page. Empty when PVP_RPC_URL is unset or invalid. */
+  pvpRpcUrl: string;
 }
 
 export function loadDotEnv(path = '.env'): void {
@@ -42,30 +45,32 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     port,
     leaderboardDatabaseUrl: required(env, 'LEADERBOARD_DATABASE_URL'),
     adminDatabaseUrl: required(env, 'ADMIN_DATABASE_URL'),
+    pvpDatabaseUrl: required(env, 'PVP_DATABASE_URL'),
     adminUsername: env.ADMIN_USERNAME ?? 'admin',
     adminPassword,
     staticDir: env.STATIC_DIR ?? '',
     cookieSecure: env.COOKIE_SECURE === 'true',
-    rpsRpcUrl: rpcOrigin(env.RPS_RPC_URL),
+    rpsRpcUrl: rpcOrigin(env.RPS_RPC_URL, 'RPS_RPC_URL', 'RPS'),
+    pvpRpcUrl: rpcOrigin(env.PVP_RPC_URL, 'PVP_RPC_URL', 'PvP'),
   };
 }
 
-function rpcOrigin(value: string | undefined): string {
+function rpcOrigin(value: string | undefined, key = 'RPS_RPC_URL', page = 'RPS'): string {
   const trimmed = value?.trim() ?? '';
   if (!trimmed) return '';
   let url: URL;
   try {
     url = new URL(trimmed);
   } catch {
-    console.warn('RPS_RPC_URL is not a URL. The RPS page will not add it to connect-src.');
+    console.warn(`${key} is not a URL. The ${page} page will not add it to connect-src.`);
     return '';
   }
   if (url.username || url.password || (url.protocol !== 'http:' && url.protocol !== 'https:')) {
-    console.warn('RPS_RPC_URL must be an http or https URL without a username. It was ignored.');
+    console.warn(`${key} must be an http or https URL without a username. It was ignored.`);
     return '';
   }
   if (/[\s;]/.test(url.origin)) {
-    console.warn('RPS_RPC_URL origin is not safe to put in a CSP. It was ignored.');
+    console.warn(`${key} origin is not safe to put in a CSP. It was ignored.`);
     return '';
   }
   return url.origin;

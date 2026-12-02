@@ -3,10 +3,12 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { Hono, type Context } from 'hono';
 import { RuleError } from './game/engine.ts';
+import { PvpError } from './game/pvp.ts';
 import { HttpError } from './http/errors.ts';
 import type { AppDeps, AppEnv } from './app-deps.ts';
 import { mountAdmin } from './routes/admin.ts';
 import { mountPlayer } from './routes/player.ts';
+import { mountPvp } from './routes/pvp.ts';
 
 const CONTENT_TYPES: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
@@ -23,6 +25,12 @@ const CSP =
   "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 function rpsContentSecurityPolicy(extraOrigin?: string): string {
+  const origins = ["'self'", 'http://127.0.0.1:8545', 'http://localhost:8545'];
+  if (extraOrigin && !origins.includes(extraOrigin)) origins.push(extraOrigin);
+  return `default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src ${origins.join(' ')}; base-uri 'none'; frame-ancestors 'none'`;
+}
+
+function pvpContentSecurityPolicy(extraOrigin?: string): string {
   const origins = ["'self'", 'http://127.0.0.1:8545', 'http://localhost:8545'];
   if (extraOrigin && !origins.includes(extraOrigin)) origins.push(extraOrigin);
   return `default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src ${origins.join(' ')}; base-uri 'none'; frame-ancestors 'none'`;
@@ -47,13 +55,15 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   app.get('/api/health', async (c) => {
     await deps.leaderboard.query('SELECT 1');
     await deps.admin.query('SELECT 1');
+    await deps.pvp.query('SELECT 1');
     return c.json({ ok: true });
   });
 
   mountPlayer(app, deps);
   mountAdmin(app, deps);
+  mountPvp(app, deps);
 
-  if (deps.staticDir) mountStatic(app, deps.staticDir, deps.rpsRpcUrl);
+  if (deps.staticDir) mountStatic(app, deps.staticDir, deps.rpsRpcUrl, deps.pvpRpcUrl);
 
   app.get('/favicon.ico', (c) => c.body(null, 204));
 
@@ -65,7 +75,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   });
 
   app.onError((error, c) => {
-    if (error instanceof HttpError || error instanceof RuleError) {
+    if (error instanceof HttpError || error instanceof RuleError || error instanceof PvpError) {
       return c.json({ error: error.message }, error.status as 400);
     }
     console.error(error);
@@ -75,11 +85,17 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   return app;
 }
 
-function mountStatic(app: Hono<AppEnv>, root: string, extraOrigin?: string): void {
+function mountStatic(app: Hono<AppEnv>, root: string, rpsOrigin?: string, pvpOrigin?: string): void {
   app.get('/', async (c) => sendHtml(c, await readFile(join(root, 'index.html'), 'utf8'), CSP));
   app.get('/admin', async (c) => sendHtml(c, await readFile(join(root, 'admin.html'), 'utf8'), CSP));
   app.get('/rps', async (c) =>
-    sendHtml(c, await readFile(join(root, 'rps.html'), 'utf8'), rpsContentSecurityPolicy(extraOrigin)),
+    sendHtml(c, await readFile(join(root, 'rps.html'), 'utf8'), rpsContentSecurityPolicy(rpsOrigin)),
+  );
+  app.get('/pvp', async (c) =>
+    sendHtml(c, await readFile(join(root, 'pvp.html'), 'utf8'), pvpContentSecurityPolicy(pvpOrigin)),
+  );
+  app.get('/pvp/', async (c) =>
+    sendHtml(c, await readFile(join(root, 'pvp.html'), 'utf8'), pvpContentSecurityPolicy(pvpOrigin)),
   );
   app.get('/assets/*', async (c) => {
     const file = resolveAsset(root, c.req.path);

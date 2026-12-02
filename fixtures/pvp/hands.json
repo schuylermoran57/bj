@@ -1,0 +1,208 @@
+{
+  "cases": [
+    {
+      "actions": [
+        {
+          "kind": "stand",
+          "seat": 0
+        },
+        {
+          "kind": "stand",
+          "seat": 1
+        }
+      ],
+      "draw": [
+        139,
+        131,
+        59,
+        115,
+        14,
+        205
+      ],
+      "matchId": "1",
+      "name": "newer-wins-older-loses",
+      "result": "newer",
+      "sigNewer": "0xba7566246baca86d9a6b6bfc846cdd32063fd1c3d89c6347e0f0d42b1e6b1f2868c025494fc55d127a80de06069c8fad06b6f684b9042e4a563ac4e7e87bf14a1c",
+      "sigOlder": "0xbd7eb2bfd1f58d6c47527ba4d69b6491a84444084f9923f9f88e47b1ebce7f6c811f53736640a91025b1971fbfcccb9a97ee1938a74e15aba81fa1427692117e1b"
+    },
+    {
+      "actions": [
+        {
+          "kind": "stand",
+          "seat": 0
+        },
+        {
+          "kind": "stand",
+          "seat": 1
+        }
+      ],
+      "draw": [
+        256,
+        243,
+        228,
+        183,
+        106,
+        85,
+        305
+      ],
+      "matchId": "2",
+      "name": "equal-ranks-push",
+      "result": "push",
+      "sigNewer": "0xeda182edc079de0d9926023a22f9cb06bcb1bb4ca76241a84db37f1a012825d5e22c381ceb019e28a644ad18cc47a0720fd0e47aa87c96625ba71b9a202a8ebe1b",
+      "sigOlder": "0x9c00d2ea3c2ccd4e1fb2cd5ad4f24c9cfef70470ce17320160add23cb4e9b06675f99d83198bdf003a6e812155d42c4bf62b0a8518d700f81cf295d339b8f6421b"
+    },
+    {
+      "actions": [
+        {
+          "kind": "stand",
+          "seat": 0
+        },
+        {
+          "kind": "stand",
+          "seat": 1
+        }
+      ],
+      "draw": [
+        143,
+        82,
+        147,
+        219,
+        179,
+        231,
+        154
+      ],
+      "matchId": "3",
+      "name": "newer-blackjack-older-win",
+      "result": "newer",
+      "sigNewer": "0xbf9ad2f55931bd6a9a572a51a4b0548f998fb7bad299fbe13df848d1b26d8cfe55fa4f204b771f8f349c693a451d6b6fae019f1bdbf23de7305d8583f47468ef1c",
+      "sigOlder": "0x20f6bbd04a58174cc93c7dcd7207ce30c0d3b3c726877db4a35abfbe15b4e58250341f24e9f0b255659ac17264618626690aec0b696f123f078e0c43d033e9091b"
+    },
+    {
+      "actions": [
+        {
+          "kind": "hit",
+          "seat": 0
+        },
+        {
+          "kind": "hit",
+          "seat": 1
+        }
+      ],
+      "draw": [
+        311,
+        211,
+        293,
+        192,
+        180,
+        137,
+        292,
+        89,
+        172
+      ],
+      "matchId": "4",
+      "name": "both-bust",
+      "result": "push",
+      "sigNewer": "0xc6fa00129ebddd781689a70d3c427084c524eefd2b625ef15848de787ec644a9b4696fddb868daf0483f97de8c503dc027ef4afea58e1d4dfde1cf9def4677621b",
+      "sigOlder": "0xe729b0c89a6fa28dbcb6ea1334c8a5c282fd48dc06319be0830bed847602fe3a221b708537646031bcb378af0a56ef0794e906e3c34759be53e7857a730d22a21b"
+    },
+    {
+      "actions": [],
+      "draw": [
+        192,
+        211,
+        0,
+        115,
+        219,
+        206
+      ],
+      "matchId": "5",
+      "name": "dealer-peeks-blackjack",
+      "result": "push",
+      "sigNewer": "0x76c0ec05e0f603bae66d02cb030284082018b95076b006bc9a09bf3ddca47ee2776b85269e81ba4beb970e5d974bb75a51117e86f640559e2e76288fbad53f231c",
+      "sigOlder": "0xb1ca7f711c922a2a8940a515d4b41504daffccb6c31a407dc8a474138f5cc020ff5a79ba1d41af38f5425c26ac2cb7d293a573f37aed0a1549fbba66c56b53111b"
+    },
+    {
+      "actions": [
+        {
+          "kind": "hit",
+          "seat": 0
+        },
+        {
+          "kind": "stand",
+          "seat": 1
+        }
+      ],
+      "draw": [
+        135,
+        2,
+        167,
+        37,
+        221,
+        146,
+        193,
+        89
+      ],
+      "matchId": "6",
+      "name": "hit-busts-seat",
+      "result": "older",
+      "sigNewer": "0xf7cefc76a90b4aa0063be36ee2b764e6492e57a3c7fe11dff1b75609c6e5548ef9dd8bfea29134cb7c8dc00bb02fa5c93804edf88bf28c105f0a5ba425975ab51c",
+      "sigOlder": "0x558ecbca243d567f8a6e709b35184300b9c84f20131e83d309823c5fb443709c005f5e95d22d566bb627059ed81ee93e128266d64e7dc2916e29a0fc83127aba1b"
+    },
+    {
+      "actions": [
+        {
+          "kind": "stand",
+          "seat": 0
+        },
+        {
+          "kind": "stand",
+          "seat": 1
+        }
+      ],
+      "draw": [
+        110,
+        82,
+        65,
+        204,
+        198,
+        5
+      ],
+      "matchId": "7",
+      "name": "dealer-stands-soft-17",
+      "result": "newer",
+      "sigNewer": "0x6189518307165ae57fa18dec02aa2a16b978eb0cad913b844c2505f11373da0ce7b84ec393089488eced3c62bd0f6673cc6b164b967f4ae4edb6fb6863fc13c61b",
+      "sigOlder": "0xcfb5418bc9793d129a91dde8b3a85f1d4c52a6b9277d10016bb67b17eb2dc813475e9bbc57456c49efeee88140d6d98246275806de7085e232094ac9ded722c01b"
+    },
+    {
+      "actions": [
+        {
+          "kind": "hit",
+          "seat": 0
+        },
+        {
+          "kind": "stand",
+          "seat": 0
+        },
+        {
+          "kind": "stand",
+          "seat": 1
+        }
+      ],
+      "draw": [
+        192,
+        301,
+        153,
+        128,
+        221,
+        203,
+        299
+      ],
+      "matchId": "8",
+      "name": "hit-to-21-then-stand",
+      "result": "newer",
+      "sigNewer": "0x794effd862bde3f54ebc324625bad1142149897ddb5acf0bde2ba769d034150c7bec5a9a5fe5da4539dbb3d4809fb5ad974a85f10e6196f121dea9861684cf701c",
+      "sigOlder": "0xf84e044644a2f4d04b6b9dcdfa6359690e810c3276a3dd81bdc6cd84debf68a6cdd3f6c188729661a8951a4cd674dfccc8227d3426dfed3818c8329a0c6c18c81b"
+    }
+  ],
+  "version": 1
+}

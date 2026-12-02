@@ -5,6 +5,7 @@ import type { AppEnv } from '../src/app-deps.ts';
 import pg from 'pg';
 import { ensureAdmin } from '../src/auth/admin-user.ts';
 import { createApp } from '../src/app.ts';
+import { PVP_SQL } from '../src/db/pvp-schema.ts';
 import { ADMIN_SQL, LEADERBOARD_SQL } from '../src/db/schema.ts';
 import { createPool, migrate } from '../src/db/pool.ts';
 import { buildShoe, shoeFromDrawOrder, type ShoeSource } from '../src/game/shoe.ts';
@@ -15,14 +16,16 @@ import type { TableResponse } from '../src/shared/types.ts';
 export interface Pools {
   leaderboard: pg.Pool;
   admin: pg.Pool;
+  pvp: pg.Pool;
 }
 
 let pools: Pools | null = null;
 
-export function testUrls(): { leaderboardUrl: string; adminUrl: string } {
+export function testUrls(): { leaderboardUrl: string; adminUrl: string; pvpUrl: string } {
   return JSON.parse(readFileSync('/tmp/freebj-test-env.json', 'utf8')) as {
     leaderboardUrl: string;
     adminUrl: string;
+    pvpUrl: string;
   };
 }
 
@@ -32,9 +35,11 @@ export async function getPools(): Promise<Pools> {
   const created = {
     leaderboard: createPool(urls.leaderboardUrl),
     admin: createPool(urls.adminUrl),
+    pvp: createPool(urls.pvpUrl),
   };
   await migrate(created.leaderboard, LEADERBOARD_SQL);
   await migrate(created.admin, ADMIN_SQL);
+  await migrate(created.pvp, PVP_SQL);
   await ensureAdmin(created.admin, 'admin', 'test-password');
   pools = created;
   return created;
@@ -44,12 +49,13 @@ export async function closePools(): Promise<void> {
   if (!pools) return;
   await pools.leaderboard.end();
   await pools.admin.end();
+  await pools.pvp.end();
   pools = null;
 }
 
 export function makeApp(
   input: Pools,
-  options?: { shoes?: Card[][]; reshuffleBelow?: number; staticDir?: string },
+  options?: { shoes?: Card[][]; reshuffleBelow?: number; staticDir?: string; pvpRpcUrl?: string },
 ): Hono<AppEnv> {
   const shoes = options?.shoes ?? [];
   let index = 0;
@@ -62,9 +68,11 @@ export function makeApp(
   return createApp({
     leaderboard: input.leaderboard,
     admin: input.admin,
+    pvp: input.pvp,
     cookieSecure: false,
     shoeSource,
     ...(options?.staticDir ? { staticDir: options.staticDir } : {}),
+    ...(options?.pvpRpcUrl ? { pvpRpcUrl: options.pvpRpcUrl } : {}),
     ...(options?.reshuffleBelow !== undefined ? { rulesOverride: { reshuffleBelow: options.reshuffleBelow } } : {}),
   });
 }

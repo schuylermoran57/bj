@@ -10,3 +10,4 @@ test-results/
 contracts/out/
 contracts/cache/
 contracts/broadcast/
+.agents/

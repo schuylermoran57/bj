@@ -6,6 +6,8 @@ const PAGES: Record<string, string> = {
   '/admin/': '/admin.html',
   '/rps': '/rps.html',
   '/rps/': '/rps.html',
+  '/pvp': '/pvp.html',
+  '/pvp/': '/pvp.html',
 };
 
 function servePage(req: { url?: string }): void {
@@ -28,6 +30,7 @@ export default defineConfig({
         main: resolve(__dirname, 'web/index.html'),
         admin: resolve(__dirname, 'web/admin.html'),
         rps: resolve(__dirname, 'web/rps.html'),
+        pvp: resolve(__dirname, 'web/pvp.html'),
       },
     },
   },

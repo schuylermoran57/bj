@@ -189,6 +189,7 @@ describe('player sessions against postgres', () => {
     const second = createApp({
       leaderboard: pools.leaderboard,
       admin: pools.admin,
+      pvp: pools.pvp,
       cookieSecure: false,
       shoeSource: () => {
         throw new Error('shoe should have been persisted');

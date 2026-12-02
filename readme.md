@@ -4,11 +4,11 @@ Practice blackjack in the browser. Every session starts with **$100,000** in fak
 
 The brief said “100000k usd”. This build reads that as one hundred thousand dollars (`10_000_000` cents). Say so if it should be $100,000,000 instead.
 
-The game engine is plain TypeScript with no Node imports. The running product is a Node server plus two Postgres databases. See [Deploy](#deploy) for GitHub and Cloudflare.
+The game engine is plain TypeScript with no Node imports. The running product is a Node server plus three Postgres databases. See [Deploy](#deploy) for GitHub and Cloudflare.
 
 ## PvP
 
-Heads-up USDC blackjack is specified and not built. The work is nine pieces in [docs/pvp/README.md](docs/pvp/README.md). Start at the top of that list. The practice table stays on fake chips.
+Heads-up USDC blackjack follows [docs/pvp/README.md](docs/pvp/README.md). The practice table stays on fake chips. See [PvP local](#pvp-local) below to run Anvil, deploy the escrow, mint test USDC, and start the chain worker.
 
 Rock-paper-scissors is a separate local contract on Anvil. The rules are in [docs/rps/README.md](docs/rps/README.md). `npm run chain:e2e` starts a chain on port 8545, deploys the game, and plays a win, a tie, a timeout, and a pause. That port has to be free. The browser table and the static-hosting notes are in [docs/rps/ui.md](docs/rps/ui.md). `npm run rps:dev` serves that page and does not need Postgres.
 
@@ -24,11 +24,13 @@ Rock-paper-scissors is a separate local contract on Anvil. The rules are in [doc
 
 ## Run it
 
-Docker Compose starts Postgres and the app. The database publishes on host port **54329** so it does not collide with a local Postgres. The table is on port **8080**.
+Docker Compose starts Postgres, Anvil, the app, and the chain worker. The database publishes on host port **54329** so it does not collide with a local Postgres. Anvil publishes on host port **8545**. The table is on port **8080**.
 
 ```bash
 docker compose up --build
 ```
+
+On a fresh `.env` before contract deployment, the `chain` service waits and restarts until `npm run pvp:deploy` and `npm run pvp:env` populate `PVP_ESCROW_ADDRESS` and `PVP_USDC_ADDRESS` in `.env` (see [PvP local](#pvp-local) below). If `anvil` is recreated, re-run deploy/sync and reset `pgdata` (`docker compose down -v`) if `chain_cursors` already advanced.
 
 Open http://localhost:8080. The house console is http://localhost:8080/admin.
 
@@ -38,14 +40,15 @@ Set `ADMIN_PASSWORD` before exposing the service. The local default is `admin` /
 ADMIN_PASSWORD='a-real-password' docker compose up --build
 ```
 
-Two databases share one Postgres 16 server and use different logins:
+Three databases share one Postgres 16 server and use different logins:
 
 | Database | Role | What it holds |
 | --- | --- | --- |
 | `freebj_leaderboard` | `leaderboard_user` | Sessions, hands, the public board |
 | `freebj_admin` | `admin_user` | Operator account, sessions, audit log, table rules |
+| `freebj_pvp` | `pvp_user` | PvP tickets, matches, reveals, actions, claims, chain cursor |
 
-`leaderboard_user` cannot connect to the admin database.
+`leaderboard_user` cannot connect to the admin or PvP databases.
 
 ### Local development
 
@@ -57,6 +60,60 @@ npm run dev
 ```
 
 The API listens on port 8080. Vite serves the pages on port 5173 and proxies `/api` and `/admin/api`.
+
+### PvP local
+
+If your `pgdata` volume was created before `freebj_pvp` existed, recreate it first so `docker/initdb/01-databases.sh` initializes the third database:
+
+```bash
+docker compose down -v
+```
+
+1. Start Postgres and local Anvil (chain id `31337` on `127.0.0.1:8545`):
+
+   ```bash
+   docker compose up db anvil
+   ```
+
+2. Deploy `MockUSDC` and `Escrow` once per fresh Anvil state, and sync `.env.local` / `.env` (copy `.env.example` to `.env` first if you do not have one):
+
+   ```bash
+   cp .env.example .env
+   npm run pvp:deploy
+   npm run pvp:env
+   ```
+
+3. Mint 100,000 MockUSDC (`100_000_000_000` 6-decimal units) to the default Anvil test accounts or any wallet address:
+
+   ```bash
+   npm run pvp:faucet
+   # or for a specific wallet:
+   bash scripts/pvp/faucet.sh 0xYourWalletAddress
+   # or directly with cast (using the MockUSDC address from contracts/broadcast/pvp-local.json):
+   cast send --rpc-url http://127.0.0.1:8545 \
+     --private-key 0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80 \
+     <USDC_ADDRESS> "mint(address,uint256)" <WALLET_ADDRESS> 100000000000
+   ```
+
+4. Start the API + Vite dev server and the TypeScript chain worker (keep `PVP_SUBMITTER_KEY` on the worker process only — never pass it to the API):
+
+   ```bash
+   npm run dev
+   ```
+
+   In a second terminal:
+
+   ```bash
+   PVP_SUBMITTER_KEY=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80 npm run worker
+   ```
+
+5. Open `http://localhost:5173/pvp`.
+
+To run everything in Docker after deploying and syncing `.env` / `.env.local`, rebuild and start Compose (Compose passes `VITE_PVP_*` build args to `app` and runs `node dist/chain-worker.mjs` in the `chain` service against `http://anvil:8545`):
+
+```bash
+docker compose up --build
+```
 
 ## Postgres
 
@@ -204,12 +261,13 @@ Rows live in the `pgdata` volume. `docker compose down` keeps the volume. `docke
 
 ## Tests
 
-`npm test` starts a disposable Postgres, runs the engine and HTTP tests, builds the pages, and plays a hand in Chromium.
+`npm test` starts a disposable Postgres container and runs the engine, UI, and HTTP integration tests. `npm run chain:test` runs the Foundry Solidity test suite.
 
 ```bash
 npx playwright install chromium
 npm test
 npm run typecheck
+npm run chain:test
 ```
 
 ## House console
@@ -233,7 +291,7 @@ Push this repo to GitHub. Leave `.env` untracked. Passwords and database URLs be
 
 ### What to pay for
 
-One machine runs the app container and both databases. Prices below are the published monthly caps checked in November 2026.
+One machine runs the app container, the optional chain worker, and the three Postgres databases (`freebj_leaderboard`, `freebj_admin`, `freebj_pvp`). Prices below are the published monthly caps checked in November 2026.
 
 | Choice | Monthly cost | What you get | Use it when |
 | --- | --- | --- | --- |
@@ -308,7 +366,7 @@ Changing `ADMIN_PASSWORD` and running that command replaces the stored house pas
 
 This repository cannot be deployed on Cloudflare by itself.
 
-The process uses Node, the `pg` driver, and two Postgres databases with separate logins. Cloudflare's managed SQL database is [D1](https://developers.cloudflare.com/d1/), which is SQLite. There is no Cloudflare Postgres. Container disk is [ephemeral](https://developers.cloudflare.com/containers/faq/), so Postgres inside a Cloudflare Container would lose the leaderboard when the instance sleeps.
+The process uses Node, the `pg` driver, and three Postgres databases (`freebj_leaderboard`, `freebj_admin`, `freebj_pvp`) with separate logins (plus a separate chain worker process for PvP). Cloudflare's managed SQL database is [D1](https://developers.cloudflare.com/d1/), which is SQLite. There is no Cloudflare Postgres. Container disk is [ephemeral](https://developers.cloudflare.com/containers/faq/), so Postgres inside a Cloudflare Container would lose the leaderboard when the instance sleeps.
 
 A Workers deploy also needs a different server. This one listens with `@hono/node-server`, reads static files off disk, and opens Postgres pools at startup. Connecting the GitHub repo to [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/) today would try to treat it as a Worker. It has no Wrangler config and no D1 bindings, so that connection is the wrong button.
 
@@ -316,7 +374,7 @@ Two later shapes are real:
 
 | Shape | What moves to Cloudflare | What stays outside |
 | --- | --- | --- |
-| Container for the app | The existing image, behind a Worker on the [Workers Paid plan](https://developers.cloudflare.com/containers/). GitHub deploys through Workers Builds with `npx wrangler deploy` on the production branch. | A durable Postgres host. The container needs internet access and both database URLs. |
-| Worker plus D1 | The HTTP app and two D1 databases, one for the board and one for the house. | Nothing, after the SQL and the Node-only startup are ported. |
+| Container for the app | The existing image, behind a Worker on the [Workers Paid plan](https://developers.cloudflare.com/containers/). GitHub deploys through Workers Builds with `npx wrangler deploy` on the production branch. | A durable Postgres host (and an RPC + chain worker if PvP is enabled). The container needs internet access and the database URLs. |
+| Worker plus D1 | The HTTP app and D1 databases for the board, house, and PvP state. | Nothing, after the SQL and the Node-only startup are ported (PvP chain worker still runs off-Worker). |
 
 Neither wrapper is in this repo. The engine can move. The database layer is the part that has to be rewritten for an all-Cloudflare version.
