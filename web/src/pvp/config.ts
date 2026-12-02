@@ -1,6 +1,35 @@
 import { isAddress, type Address } from 'viem';
 
 export const ANVIL_CHAIN_ID = 31337;
+export const BASE_SEPOLIA_CHAIN_ID = 84532;
+export const BASE_MAINNET_CHAIN_ID = 8453;
+
+export interface PvpChainMeta {
+  name: string;
+  shortLabel: string;
+  explorerUrl: string | null;
+}
+
+export function pvpChainMeta(chainId: number): PvpChainMeta {
+  if (chainId === ANVIL_CHAIN_ID) {
+    return { name: 'Anvil', shortLabel: 'Anvil · 31337', explorerUrl: null };
+  }
+  if (chainId === BASE_SEPOLIA_CHAIN_ID) {
+    return {
+      name: 'Base Sepolia',
+      shortLabel: 'Base Sepolia · 84532',
+      explorerUrl: 'https://sepolia.basescan.org',
+    };
+  }
+  if (chainId === BASE_MAINNET_CHAIN_ID) {
+    return {
+      name: 'Base',
+      shortLabel: 'Base · 8453',
+      explorerUrl: 'https://basescan.org',
+    };
+  }
+  return { name: `Chain ${chainId}`, shortLabel: `Chain ${chainId}`, explorerUrl: null };
+}
 
 export interface PvpConfig {
   chainId: number;

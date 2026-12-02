@@ -21,6 +21,7 @@
     "chain:e2e": "bash scripts/rps-local.sh",
     "chain:env": "bash scripts/rps/sync-env.sh",
     "pvp:deploy": "bash scripts/pvp/deploy.sh",
+    "pvp:deploy:sepolia": "bash scripts/pvp/deploy-base-sepolia.sh",
     "pvp:env": "bash scripts/pvp/sync-env.sh",
     "pvp:faucet": "bash scripts/pvp/faucet.sh",
     "pvp:check": "tsx scripts/pvp/ui-check.ts",

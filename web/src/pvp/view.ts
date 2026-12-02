@@ -10,11 +10,12 @@ import {
 import type {
   DirectResponse,
   DirectTicketView,
+  HistoryResponse,
   MatchView,
   QueueResponse,
 } from './api.ts';
 import type { OnChainDirectTicket, PvpChainSnapshot } from './chain.ts';
-import { ANVIL_CHAIN_ID, type PvpConfig } from './config.ts';
+import { ANVIL_CHAIN_ID, pvpChainMeta, type PvpConfig } from './config.ts';
 import { buildDirectInviteUrl, type DirectInviteParams } from './invite.ts';
 import { renderQrSvg } from './qr.ts';
 import { buildWalletDeepLinks } from './wallets.ts';
@@ -39,6 +40,7 @@ export interface PvpViewModel {
   snapshot: PvpChainSnapshot | null;
   queue: QueueResponse | null;
   direct: DirectResponse | null;
+  history?: HistoryResponse | null;
   activeMatch: MatchView | null;
   pinnedMatchId: number | null;
   selectedTierIndex: number;
@@ -52,6 +54,7 @@ export interface PvpViewModel {
   pendingTicket: PendingTicketNotice | null;
   pendingDirectJoinMatchId: number | null;
   missingLocalSeedTicketIds: number[];
+  soundMuted?: boolean;
   error: string | null;
   notice: string | null;
   busy: boolean;
@@ -116,10 +119,10 @@ function renderHeader(model: PvpViewModel): string {
   const decimals = snap?.decimals ?? 6;
   const usdcText = snap ? formatUnits(snap.usdcBalance, decimals) : '—';
   const claimText = snap ? formatUnits(snap.claimable, decimals) : '0.00';
-  const chainLabel =
-    model.config.chainId === ANVIL_CHAIN_ID ? 'Anvil · 31337' : `Chain ${model.config.chainId}`;
+  const chainLabel = pvpChainMeta(model.config.chainId).shortLabel;
   const isAnvil = model.config.chainId === ANVIL_CHAIN_ID;
   const authed = isSessionValid(model);
+  const soundMuted = Boolean(model.soundMuted);
 
   return `<header class="top pvp-top">
     <div class="brand">
@@ -166,6 +169,7 @@ function renderHeader(model: PvpViewModel): string {
             ? `<button class="ghost" type="button" data-action="logout" data-testid="logout-button" ${disabledAttr(model.busy)}>Sign Out</button>`
             : ''
         }
+        <button class="ghost" type="button" data-action="toggle-sound" data-testid="sound-toggle" aria-label="${soundMuted ? 'Unmute sound effects' : 'Mute sound effects'}">${soundMuted ? 'Sound Off' : 'Sound On'}</button>
       </div>
     </div>
   </header>`;
@@ -242,7 +246,64 @@ function renderLobby(model: PvpViewModel): string {
       <button class="pvp-tab" type="button" role="tab" aria-selected="${model.lobbyTab === 'direct'}" data-action="tab" data-tab="direct" data-testid="tab-direct">Play a Friend</button>
     </div>
     ${model.lobbyTab === 'queue' ? renderQueueTab(model) : renderDirectTab(model)}
+    ${renderHistorySection(model)}
   </div>`;
+}
+
+function renderHistorySection(model: PvpViewModel): string {
+  const history = model.history;
+  if (!history || (history.stats.matchesPlayed === 0 && history.matches.length === 0)) {
+    return '';
+  }
+  const { stats, matches } = history;
+  const decimals = model.snapshot?.decimals ?? 6;
+  const netAbs = BigInt(Math.abs(stats.netUnits));
+  const netSign = stats.netUnits > 0 ? '+' : stats.netUnits < 0 ? '-' : '';
+  const netCls = stats.netUnits > 0 ? 'pvp-net-pos' : stats.netUnits < 0 ? 'pvp-net-neg' : '';
+  const explorer = pvpChainMeta(model.config.chainId).explorerUrl;
+
+  return `<section class="panel pvp-panel pvp-history-panel" data-testid="pvp-history">
+    <div class="pvp-history-head">
+      <div>
+        <h2>Your PvP Record</h2>
+        <p class="fine" data-testid="pvp-history-summary">${stats.wins}W · ${stats.losses}L · ${stats.pushes}P${stats.refunds > 0 ? ` · ${stats.refunds} Refunded` : ''}</p>
+      </div>
+      <strong class="pvp-mono ${netCls}" data-testid="pvp-history-net">${netSign}$${escapeHtml(formatUnits(netAbs, decimals))} USDC</strong>
+    </div>
+    <div class="pvp-list">
+      ${matches
+        .slice(0, 10)
+        .map((m) => {
+          const badge =
+            m.outcome === 'win'
+              ? 'WIN'
+              : m.outcome === 'lose'
+                ? 'LOSS'
+                : m.outcome === 'push'
+                  ? 'PUSH'
+                  : m.outcome === 'refunded'
+                    ? 'REFUND'
+                    : 'SELF';
+          const rowNetSign = m.netUnits > 0 ? '+' : m.netUnits < 0 ? '-' : '';
+          const rowNetText = `${rowNetSign}$${formatUnits(BigInt(Math.abs(m.netUnits)), decimals)}`;
+          const txLink =
+            explorer && m.settleTx
+              ? ` · <a href="${escapeHtml(explorer)}/tx/${escapeHtml(m.settleTx)}" target="_blank" rel="noopener noreferrer">Tx</a>`
+              : '';
+          return `<div class="pvp-list-item pvp-history-row" data-testid="history-match-${m.matchId}">
+            <div>
+              <strong>Match #${m.matchId} · $${formatWholeUsdc(m.tierUnits)} ${m.mode === 'direct' ? 'Direct' : 'Queue'}</strong>
+              <p class="fine">vs <span class="pvp-mono">${escapeHtml(shortAddress(m.opponent))}</span>${txLink}</p>
+            </div>
+            <div class="pvp-history-outcome">
+              <span class="pvp-badge pvp-badge-${escapeHtml(m.outcome)}">${badge}</span>
+              <span class="pvp-mono fine">${escapeHtml(rowNetText)}</span>
+            </div>
+          </div>`;
+        })
+        .join('')}
+    </div>
+  </section>`;
 }
 
 function renderQueueTab(model: PvpViewModel): string {

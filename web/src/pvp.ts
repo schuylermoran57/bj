@@ -19,6 +19,7 @@ import {
   ApiError,
   getDirect,
   getDirectTicket,
+  getHistory,
   getMatch,
   getQueue,
   loginSession,
@@ -54,6 +55,16 @@ import {
   shareInviteLink,
 } from './pvp/invite.ts';
 import { loadSeedSig, saveSeedSig, seedStorageKey } from './pvp/seed-store.ts';
+import {
+  isPvpSoundMuted,
+  playCardDealSfx,
+  playHitSfx,
+  playLoseSfx,
+  playPushSfx,
+  playStandSfx,
+  playWinSfx,
+  togglePvpSoundMuted,
+} from './pvp/sound.ts';
 import { render, sameAddress, type PvpViewModel } from './pvp/view.ts';
 import { hasInjectedEthereum, isIosDevice } from './pvp/wallets.ts';
 
@@ -80,6 +91,7 @@ const state: PvpViewModel = {
   snapshot: null,
   queue: null,
   direct: null,
+  history: null,
   activeMatch: null,
   pinnedMatchId: null,
   selectedTierIndex: initialTierIdx,
@@ -93,6 +105,7 @@ const state: PvpViewModel = {
   pendingTicket: null,
   pendingDirectJoinMatchId: null,
   missingLocalSeedTicketIds: [],
+  soundMuted: isPvpSoundMuted(),
   error: null,
   notice: null,
   busy: false,
@@ -104,6 +117,8 @@ let generation = 0;
 let lastRenderedHtml = '';
 let errorSource: 'action' | 'poll' | null = null;
 const autoRevealAttempted = new Set<string>();
+const dealtSoundPlayed = new Set<number>();
+const outcomeSoundPlayed = new Set<number>();
 
 function setActionError(message: string): void {
   state.error = message;
@@ -174,6 +189,12 @@ root.addEventListener('click', (event) => {
   if (!(button instanceof HTMLButtonElement) || button.disabled) return;
   const action = button.dataset.action;
   if (!action) return;
+
+  if (action === 'toggle-sound') {
+    state.soundMuted = togglePvpSoundMuted();
+    paint(true);
+    return;
+  }
 
   // Invoke navigator.share synchronously inside user gesture before any await.
   if (action === 'share-invite') {
@@ -311,6 +332,7 @@ function attachProviderListeners(provider: EthereumProvider): void {
     state.snapshot = null;
     state.queue = null;
     state.direct = null;
+    state.history = null;
     state.activeMatch = null;
     state.pinnedMatchId = null;
     state.pendingTicket = null;
@@ -343,6 +365,7 @@ async function handleAction(action: string, button: HTMLButtonElement): Promise<
     state.sessionWallet = null;
     state.queue = null;
     state.direct = null;
+    state.history = null;
     state.activeMatch = null;
     state.pinnedMatchId = null;
     state.pendingTicket = null;
@@ -452,6 +475,8 @@ async function handleAction(action: string, button: HTMLButtonElement): Promise<
 
   if (action === 'hit' || action === 'stand') {
     await submitPlayAction(action);
+    if (action === 'hit') playHitSfx();
+    else playStandSfx();
     return;
   }
 
@@ -571,15 +596,17 @@ async function refreshAll(): Promise<void> {
   // Always probe public queue if we have an account (cookie may already exist across reloads).
   if (state.account) {
     try {
-      const [queueRes, directRes] = await Promise.all([
+      const [queueRes, directRes, historyRes] = await Promise.all([
         getQueue(scope),
         getDirect(scope),
+        getHistory(scope).catch(() => state.history ?? null),
       ]);
       if (gen !== generation) return;
       if (!sameAddress(queueRes.wallet, state.account)) {
         state.sessionWallet = null;
         state.queue = null;
         state.direct = null;
+        state.history = null;
         state.activeMatch = null;
         state.pinnedMatchId = null;
         clearPollError();
@@ -590,6 +617,7 @@ async function refreshAll(): Promise<void> {
       state.sessionWallet = queueRes.wallet;
       state.queue = queueRes;
       state.direct = directRes;
+      state.history = historyRes;
 
       if (
         state.pendingTicket &&
@@ -608,6 +636,7 @@ async function refreshAll(): Promise<void> {
           const matchView = await getMatch(scope, nextPinned);
           if (gen !== generation) return;
           state.activeMatch = matchView;
+          maybePlayMatchAudio(matchView);
           state.pendingDirectJoinMatchId = null;
           if (state.pendingTicket && (matchView.ticketNewer === state.pendingTicket.ticketId || matchView.ticketOlder === state.pendingTicket.ticketId)) {
             state.pendingTicket = null;
@@ -643,6 +672,7 @@ async function refreshAll(): Promise<void> {
         state.sessionWallet = null;
         state.queue = null;
         state.direct = null;
+        state.history = null;
         state.activeMatch = null;
         state.pinnedMatchId = null;
         clearPollError();
@@ -905,6 +935,29 @@ function requireChainCtx() {
     account: state.account,
     snapshot: state.snapshot,
   };
+}
+
+function maybePlayMatchAudio(match: MatchView): void {
+  if (match.state && !dealtSoundPlayed.has(match.matchId)) {
+    dealtSoundPlayed.add(match.matchId);
+    playCardDealSfx();
+  }
+  if (
+    (match.status === 'ready' || match.status === 'settled') &&
+    match.result &&
+    !outcomeSoundPlayed.has(match.matchId)
+  ) {
+    outcomeSoundPlayed.add(match.matchId);
+    if (match.result === 'push') {
+      playPushSfx();
+    } else if (sameAddress(match.walletNewer, match.walletOlder)) {
+      playWinSfx();
+    } else {
+      const winnerSeat = match.result === 'newer' ? 0 : 1;
+      if (winnerSeat === match.mySeat) playWinSfx();
+      else playLoseSfx();
+    }
+  }
 }
 
 void boot();

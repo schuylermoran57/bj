@@ -29,7 +29,14 @@ import {
   type EthereumProvider,
   type PvpChainSnapshot,
 } from '../web/src/pvp/chain.ts';
-import { loadPvpConfig, pvpConfigReady, type ReadyPvpConfig } from '../web/src/pvp/config.ts';
+import {
+  BASE_MAINNET_CHAIN_ID,
+  BASE_SEPOLIA_CHAIN_ID,
+  loadPvpConfig,
+  pvpChainMeta,
+  pvpConfigReady,
+  type ReadyPvpConfig,
+} from '../web/src/pvp/config.ts';
 import {
   buildDirectInviteUrl,
   copyText,
@@ -1392,5 +1399,78 @@ describe('Tier 5 Test B4 — web/src/pvp/chain.ts EIP-1193 & viem transport test
       const wrapped = new BaseError('Reverted', { cause: reverted });
       expect(pvpErrorText(wrapped)).toMatch(pattern);
     }
+  });
+
+  it('exposes Base Sepolia / Base metadata, actionable non-HTTPS LAN RPC error, and history UI', async () => {
+    expect(pvpChainMeta(BASE_SEPOLIA_CHAIN_ID)).toEqual({
+      name: 'Base Sepolia',
+      shortLabel: 'Base Sepolia · 84532',
+      explorerUrl: 'https://sepolia.basescan.org',
+    });
+    expect(pvpChainMeta(BASE_MAINNET_CHAIN_ID)).toEqual({
+      name: 'Base',
+      shortLabel: 'Base · 8453',
+      explorerUrl: 'https://basescan.org',
+    });
+
+    const lanConfig: ReadyPvpConfig = {
+      chainId: 31337,
+      rpcUrl: 'http://192.168.1.50:8545',
+      escrow: ESCROW,
+      usdc: USDC,
+      problem: null,
+    };
+    const rejectingProvider: EthereumProvider = {
+      request: async ({ method }) => {
+        if (method === 'eth_chainId') return '0x1';
+        if (method === 'wallet_switchEthereumChain') throw { code: 4902, message: 'Unknown chain' };
+        if (method === 'wallet_addEthereumChain') throw new Error('Invalid URL');
+        return null;
+      },
+    };
+    await expect(ensurePvpChain(rejectingProvider, lanConfig)).rejects.toThrow(
+      /non-HTTPS RPC.*192\.168\.1\.50:8545/i,
+    );
+
+    const html = render(
+      baseModel({
+        config: {
+          chainId: BASE_SEPOLIA_CHAIN_ID,
+          rpcUrl: 'https://sepolia.base.org',
+          escrow: ESCROW,
+          usdc: USDC,
+          problem: null,
+        },
+        history: {
+          wallet: ALICE.toLowerCase(),
+          stats: { matchesPlayed: 2, wins: 1, losses: 0, pushes: 1, refunds: 0, netUnits: 19_960_000 },
+          matches: [
+            {
+              matchId: 12,
+              chainId: BASE_SEPOLIA_CHAIN_ID,
+              contract: ESCROW.toLowerCase(),
+              mode: 'queue',
+              tierUnits: 20_000_000,
+              status: 'settled',
+              mySeat: 0,
+              opponent: BOB.toLowerCase(),
+              outcome: 'win',
+              netUnits: 19_960_000,
+              feeUnits: 40_000,
+              settleTx: `0x${'ab'.repeat(32)}`,
+              createdAt: '2026-12-01T10:00:00.000Z',
+            },
+          ],
+        },
+        soundMuted: true,
+      }),
+    );
+    expect(html).toContain('Base Sepolia · 84532');
+    expect(html).toContain('data-testid="pvp-history"');
+    expect(html).toContain('1W · 0L · 1P');
+    expect(html).toContain('+$19.96 USDC');
+    expect(html).toContain('https://sepolia.basescan.org/tx/');
+    expect(html).toContain('data-testid="sound-toggle"');
+    expect(html).toContain('Sound Off');
   });
 });

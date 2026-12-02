@@ -6,7 +6,7 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {Pausable} from "@openzeppelin/contracts/utils/Pausable.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
-import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
+import {SignatureChecker} from "@openzeppelin/contracts/utils/cryptography/SignatureChecker.sol";
 import {MessageHashUtils} from "@openzeppelin/contracts/utils/cryptography/MessageHashUtils.sol";
 import {Strings} from "@openzeppelin/contracts/utils/Strings.sol";
 
@@ -541,8 +541,7 @@ contract Escrow is Ownable, Pausable, ReentrancyGuard {
             Strings.toString(uint256(ticketId))
         );
         bytes32 digest = MessageHashUtils.toEthSignedMessageHash(bytes(message));
-        (address recovered, ECDSA.RecoverError err,) = ECDSA.tryRecover(digest, sig);
-        if (err != ECDSA.RecoverError.NoError || recovered != expectedWallet) {
+        if (!SignatureChecker.isValidSignatureNow(expectedWallet, digest, sig)) {
             revert BadReveal();
         }
     }
@@ -723,14 +722,11 @@ contract Escrow is Ownable, Pausable, ReentrancyGuard {
         internal
         view
     {
-        if (act.sig.length != 65) revert BadActionSig();
-
         bytes32 vHash = _hashVisibleCards(st.visible, st.visibleLen);
         bytes32 structHash = _actionStructHash(st.matchId, nonce, act.seat, act.kind, vHash);
         bytes32 digest = MessageHashUtils.toEthSignedMessageHash(structHash);
         address expectedSigner = act.seat == 0 ? st.walletNewer : st.walletOlder;
-        (address recovered, ECDSA.RecoverError err,) = ECDSA.tryRecover(digest, act.sig);
-        if (err != ECDSA.RecoverError.NoError || recovered != expectedSigner) {
+        if (!SignatureChecker.isValidSignatureNow(expectedSigner, digest, act.sig)) {
             revert BadActionSig();
         }
     }

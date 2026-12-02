@@ -68,6 +68,37 @@ export interface DirectResponse {
   activeMatches: MatchSummary[];
 }
 
+export interface HistoryStats {
+  matchesPlayed: number;
+  wins: number;
+  losses: number;
+  pushes: number;
+  refunds: number;
+  netUnits: number;
+}
+
+export interface HistoryMatchItem {
+  matchId: number;
+  chainId: number;
+  contract: string;
+  mode: 'queue' | 'direct';
+  tierUnits: number;
+  status: PvpMatchStatus;
+  mySeat: PvpSeat;
+  opponent: string;
+  outcome: 'win' | 'lose' | 'push' | 'refunded' | 'self';
+  netUnits: number;
+  feeUnits: number | null;
+  settleTx: string | null;
+  createdAt: string;
+}
+
+export interface HistoryResponse {
+  wallet: string;
+  stats: HistoryStats;
+  matches: HistoryMatchItem[];
+}
+
 export interface MatchActionRecord {
   nonce: number;
   wallet: string;
@@ -174,6 +205,10 @@ export async function getQueue(scope: PvpScope): Promise<QueueResponse> {
 
 export async function getDirect(scope: PvpScope): Promise<DirectResponse> {
   return requestJson<DirectResponse>(`/api/pvp/direct?${scopeQuery(scope)}`);
+}
+
+export async function getHistory(scope: PvpScope, limit = 15): Promise<HistoryResponse> {
+  return requestJson<HistoryResponse>(`/api/pvp/history?${scopeQuery(scope)}&limit=${limit}`);
 }
 
 export async function getDirectTicket(scope: PvpScope, ticketId: number): Promise<DirectTicketView> {

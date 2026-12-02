@@ -78,7 +78,7 @@ services:
       NODE_ENV: production
       PVP_DATABASE_URL: postgres://pvp_user:pvp_pass@db:5432/freebj_pvp
       PVP_CHAIN_ID: ${PVP_CHAIN_ID:-31337}
-      PVP_RPC_URL: http://anvil:8545
+      PVP_RPC_URL: ${PVP_WORKER_RPC_URL:-http://anvil:8545}
       PVP_ESCROW_ADDRESS: ${PVP_ESCROW_ADDRESS:-}
       PVP_USDC_ADDRESS: ${PVP_USDC_ADDRESS:-}
       # Local Anvil account 0 only. Do not use on a public network.

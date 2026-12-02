@@ -530,3 +530,98 @@ export async function updateMatchProgress(client: PoolClient, input: UpdatePvpMa
     ],
   );
 }
+
+export async function listWalletFinishedMatches(
+  pool: Pool,
+  wallet: string,
+  scope?: PvpScopeFilter,
+  limit = 20,
+): Promise<PvpMatchRecord[]> {
+  const [chainId, contract] = scopeParams(scope);
+  const clampedLimit = Math.max(1, Math.min(50, Math.trunc(limit)));
+  const result = await pool.query<MatchRow>(
+    `SELECT ${MATCH_COLUMNS}
+     FROM matches
+     WHERE (wallet_newer = $1 OR wallet_older = $1)
+       AND status IN ('settled', 'refunded')
+       AND ($2::int IS NULL OR chain_id = $2)
+       AND ($3::text IS NULL OR contract = $3)
+     ORDER BY created_at DESC, id DESC
+     LIMIT $4`,
+    [wallet.toLowerCase(), chainId, contract, clampedLimit],
+  );
+  return result.rows.map(mapMatch);
+}
+
+export interface WalletHistoryStats {
+  matchesPlayed: number;
+  wins: number;
+  losses: number;
+  pushes: number;
+  refunds: number;
+  netUnits: number;
+}
+
+export async function getWalletMatchStats(
+  pool: Pool,
+  wallet: string,
+  scope?: PvpScopeFilter,
+): Promise<WalletHistoryStats> {
+  const [chainId, contract] = scopeParams(scope);
+  const w = wallet.toLowerCase();
+  const result = await pool.query<{
+    matches_played: string;
+    wins: string;
+    losses: string;
+    pushes: string;
+    refunds: string;
+    net_units: string;
+  }>(
+    `SELECT
+       count(*) AS matches_played,
+       count(*) FILTER (
+         WHERE status = 'settled' AND wallet_newer <> wallet_older AND (
+           (wallet_newer = $1 AND result = 'newer') OR
+           (wallet_older = $1 AND result = 'older')
+         )
+       ) AS wins,
+       count(*) FILTER (
+         WHERE status = 'settled' AND wallet_newer <> wallet_older AND (
+           (wallet_newer = $1 AND result = 'older') OR
+           (wallet_older = $1 AND result = 'newer')
+         )
+       ) AS losses,
+       count(*) FILTER (
+         WHERE status = 'settled' AND result = 'push'
+       ) AS pushes,
+       count(*) FILTER (
+         WHERE status = 'refunded'
+       ) AS refunds,
+       coalesce(sum(
+         CASE
+           WHEN status = 'refunded' THEN 0::bigint
+           WHEN wallet_newer = $1 AND wallet_older = $1 THEN
+             (coalesce(payout_newer, 0)::bigint + coalesce(payout_older, 0)::bigint) - (tier_units::bigint * 2)
+           WHEN wallet_newer = $1 THEN
+             coalesce(payout_newer, 0)::bigint - tier_units::bigint
+           ELSE
+             coalesce(payout_older, 0)::bigint - tier_units::bigint
+         END
+       ), 0) AS net_units
+     FROM matches
+     WHERE (wallet_newer = $1 OR wallet_older = $1)
+       AND status IN ('settled', 'refunded')
+       AND ($2::int IS NULL OR chain_id = $2)
+       AND ($3::text IS NULL OR contract = $3)`,
+    [w, chainId, contract],
+  );
+  const row = result.rows[0];
+  return {
+    matchesPlayed: Number(row?.matches_played ?? 0),
+    wins: Number(row?.wins ?? 0),
+    losses: Number(row?.losses ?? 0),
+    pushes: Number(row?.pushes ?? 0),
+    refunds: Number(row?.refunds ?? 0),
+    netUnits: Number(row?.net_units ?? 0),
+  };
+}

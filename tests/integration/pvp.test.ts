@@ -2963,5 +2963,84 @@ describe('PvP HTTP API against postgres', () => {
         { seat: 1, kind: 0, sig: a1 },
       ]);
     });
+
+    it('serves authenticated GET /api/pvp/history with accurate W/L/P/Refund stats and netUnits', async () => {
+      const pools = await getPools();
+      const app = makeApp(pools);
+
+      const unauth = await app.request('/api/pvp/history');
+      expect(unauth.status).toBe(401);
+
+      const aliceLogin = await pvpLogin(app, alice);
+      const bobLogin = await pvpLogin(app, bob);
+      const aliceCookie = aliceLogin.cookie!;
+      const bobCookie = bobLogin.cookie!;
+
+      // Seed 3 finished matches between Alice (newer) and Bob (older): 1 Alice win, 1 push, 1 refund
+      await pools.pvp.query(
+        `INSERT INTO matches (
+           chain_id, contract, id, mode, tier_units, ticket_newer, ticket_older,
+           wallet_newer, wallet_older, status, refund_after, result, fee_units,
+           payout_newer, payout_older, settle_tx
+         ) VALUES
+         ($1, $2, 701, 'queue', 20000000, 7011, 7012, $3, $4, 'settled', now() + interval '10 min', 'newer', 40000, 39960000, 0, $5),
+         ($1, $2, 702, 'direct', 50000000, 7021, 7022, $3, $4, 'settled', now() + interval '10 min', 'push', 0, 50000000, 50000000, $6),
+         ($1, $2, 703, 'queue', 100000000, 7031, 7032, $3, $4, 'refunded', now() - interval '1 min', NULL, 0, 100000000, 100000000, $7)`,
+        [
+          CHAIN_ID,
+          CONTRACT.toLowerCase(),
+          alice.address.toLowerCase(),
+          bob.address.toLowerCase(),
+          `0x${'11'.repeat(32)}`,
+          `0x${'22'.repeat(32)}`,
+          `0x${'33'.repeat(32)}`,
+        ],
+      );
+
+      const badLimit = await app.request(
+        `/api/pvp/history?chainId=${CHAIN_ID}&contract=${CONTRACT}&limit=999`,
+        { headers: { cookie: aliceCookie } },
+      );
+      expect(badLimit.status).toBe(400);
+
+      const aliceRes = await app.request(
+        `/api/pvp/history?chainId=${CHAIN_ID}&contract=${CONTRACT}`,
+        { headers: { cookie: aliceCookie } },
+      );
+      expect(aliceRes.status).toBe(200);
+      const aliceBody = (await aliceRes.json()) as {
+        stats: { matchesPlayed: number; wins: number; losses: number; pushes: number; refunds: number; netUnits: number };
+        matches: { matchId: number; outcome: string; netUnits: number }[];
+      };
+      expect(aliceBody.stats).toEqual({
+        matchesPlayed: 3,
+        wins: 1,
+        losses: 0,
+        pushes: 1,
+        refunds: 1,
+        netUnits: 19_960_000,
+      });
+      expect(aliceBody.matches.map((m) => [m.matchId, m.outcome, m.netUnits])).toEqual([
+        [703, 'refunded', 0],
+        [702, 'push', 0],
+        [701, 'win', 19_960_000],
+      ]);
+
+      const bobRes = await app.request(
+        `/api/pvp/history?chainId=${CHAIN_ID}&contract=${CONTRACT}`,
+        { headers: { cookie: bobCookie } },
+      );
+      expect(bobRes.status).toBe(200);
+      const bobBody = (await bobRes.json()) as {
+        stats: { wins: number; losses: number; pushes: number; refunds: number; netUnits: number };
+      };
+      expect(bobBody.stats).toMatchObject({
+        wins: 0,
+        losses: 1,
+        pushes: 1,
+        refunds: 1,
+        netUnits: -20_000_000,
+      });
+    });
   });
 });

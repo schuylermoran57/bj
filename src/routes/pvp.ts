@@ -25,6 +25,7 @@ import {
   findTicket,
   getRevealPresence,
   getTierQueuedCounts,
+  getWalletMatchStats,
   insertAction,
   insertReveal,
   listActiveDirectMatches,
@@ -32,6 +33,7 @@ import {
   listMatchActions,
   listMatchReveals,
   listOutgoingDirectTickets,
+  listWalletFinishedMatches,
   lockMatch,
   updateMatchProgress,
   type PvpMatchRecord,
@@ -90,6 +92,31 @@ export function mountPvp(app: Hono<AppEnv>, deps: AppDeps): void {
       incoming: incoming.map(toDirectTicketView),
       outgoing: outgoing.map(toDirectTicketView),
       activeMatches: activeMatches.map(toMatchSummary),
+    });
+  });
+
+  app.get('/api/pvp/history', async (c) => {
+    const wallet = c.get('pvpWallet');
+    const scope = parseScopeFilter(c);
+    const rawLimit = c.req.query('limit');
+    let limit = 20;
+    if (rawLimit !== undefined && rawLimit !== '') {
+      const parsed = Number(rawLimit);
+      if (!Number.isInteger(parsed) || parsed < 1 || parsed > 50) {
+        throw new HttpError(400, 'limit must be an integer between 1 and 50');
+      }
+      limit = parsed;
+    }
+
+    const [stats, finished] = await Promise.all([
+      getWalletMatchStats(deps.pvp, wallet, scope),
+      listWalletFinishedMatches(deps.pvp, wallet, scope, limit),
+    ]);
+
+    return c.json({
+      wallet,
+      stats,
+      matches: finished.map((m) => toHistoryItem(wallet, m)),
     });
   });
 
@@ -550,6 +577,48 @@ function toMatchSummary(match: PvpMatchRecord) {
     ticketNewer: match.ticketNewer,
     ticketOlder: match.ticketOlder,
     refundAfter: match.refundAfter.toISOString(),
+    createdAt: match.createdAt.toISOString(),
+  };
+}
+
+function toHistoryItem(wallet: string, match: PvpMatchRecord) {
+  const isSelf = match.walletNewer === match.walletOlder;
+  const isNewer = wallet === match.walletNewer;
+  const mySeat: PvpSeat = isNewer ? 0 : 1;
+  const opponent = isNewer ? match.walletOlder : match.walletNewer;
+
+  let outcome: 'win' | 'lose' | 'push' | 'refunded' | 'self';
+  let netUnits: number;
+  if (match.status === 'refunded') {
+    outcome = 'refunded';
+    netUnits = 0;
+  } else if (isSelf) {
+    outcome = match.result === 'push' ? 'push' : 'self';
+    netUnits = (match.payoutNewer ?? 0) + (match.payoutOlder ?? 0) - match.tierUnits * 2;
+  } else if (match.result === 'push') {
+    outcome = 'push';
+    netUnits = 0;
+  } else {
+    const won =
+      (isNewer && match.result === 'newer') || (!isNewer && match.result === 'older');
+    outcome = won ? 'win' : 'lose';
+    const myPayout = isNewer ? (match.payoutNewer ?? 0) : (match.payoutOlder ?? 0);
+    netUnits = myPayout - match.tierUnits;
+  }
+
+  return {
+    matchId: match.id,
+    chainId: match.chainId,
+    contract: match.contract,
+    mode: match.mode,
+    tierUnits: match.tierUnits,
+    status: match.status,
+    mySeat,
+    opponent,
+    outcome,
+    netUnits,
+    feeUnits: match.feeUnits,
+    settleTx: match.settleTx,
     createdAt: match.createdAt.toISOString(),
   };
 }

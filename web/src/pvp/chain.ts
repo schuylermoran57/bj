@@ -22,7 +22,7 @@ import {
 } from 'viem';
 import { formatRevealMessage } from '../../../src/game/pvp.ts';
 import { escrowAbi, usdcAbi } from './abi.ts';
-import { ANVIL_CHAIN_ID, type ReadyPvpConfig } from './config.ts';
+import { ANVIL_CHAIN_ID, pvpChainMeta, type ReadyPvpConfig } from './config.ts';
 import { saveSeedSig, seedStorageKey } from './seed-store.ts';
 
 export interface EthereumProvider {
@@ -87,11 +87,15 @@ const REVERT_TEXT: Record<string, string> = {
 };
 
 export function pvpChain(config: ReadyPvpConfig): Chain {
+  const meta = pvpChainMeta(config.chainId);
   return defineChain({
     id: config.chainId,
-    name: config.chainId === ANVIL_CHAIN_ID ? 'Anvil' : `Chain ${config.chainId}`,
+    name: meta.name,
     nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
     rpcUrls: { default: { http: [config.rpcUrl] } },
+    ...(meta.explorerUrl
+      ? { blockExplorers: { default: { name: 'Basescan', url: meta.explorerUrl } } }
+      : {}),
   });
 }
 
@@ -127,17 +131,43 @@ export async function ensurePvpChain(
     });
   } catch (error) {
     if (errorCode(error) !== 4902) throw error;
-    await provider.request({
-      method: 'wallet_addEthereumChain',
-      params: [
-        {
-          chainId: hexChainId,
-          chainName: config.chainId === ANVIL_CHAIN_ID ? 'Anvil' : `Chain ${config.chainId}`,
-          nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-          rpcUrls: [config.rpcUrl],
-        },
-      ],
-    });
+    const meta = pvpChainMeta(config.chainId);
+    try {
+      await provider.request({
+        method: 'wallet_addEthereumChain',
+        params: [
+          {
+            chainId: hexChainId,
+            chainName: meta.name,
+            nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+            rpcUrls: [config.rpcUrl],
+            ...(meta.explorerUrl ? { blockExplorerUrls: [meta.explorerUrl] } : {}),
+          },
+        ],
+      });
+    } catch (addError) {
+      const msg = addError instanceof Error ? addError.message : String(addError ?? '');
+      if (isNonHttpsLanRpc(config.rpcUrl) && /invalid url|https|rpc/i.test(msg)) {
+        throw new Error(
+          `Your wallet blocked auto-adding non-HTTPS RPC (${config.rpcUrl}). Add ${meta.name} (Chain ID ${config.chainId}) manually in your wallet settings, or connect over an HTTPS Base Sepolia deployment.`,
+        );
+      }
+      throw addError;
+    }
+  }
+}
+
+function isNonHttpsLanRpc(rpcUrl: string): boolean {
+  try {
+    const u = new URL(rpcUrl);
+    return (
+      u.protocol === 'http:' &&
+      u.hostname !== '127.0.0.1' &&
+      u.hostname !== 'localhost' &&
+      u.hostname !== '[::1]'
+    );
+  } catch {
+    return false;
   }
 }
 
