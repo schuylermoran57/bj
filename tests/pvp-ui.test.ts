@@ -579,7 +579,7 @@ describe('view rendering and HTML/CSS mobile invariants', () => {
     expect(css).toMatch(/\.pvp-banner-msg[^{]*\{[^}]*word-break:\s*break-word;/);
     expect(css).toContain('.pvp-app .note');
     expect(css).toContain('.pvp-app .alert');
-    expect(PVP_TIERS_USDC).toEqual([20, 50, 100, 1000, 5000, 10000]);
+    expect(PVP_TIERS_USDC).toEqual([1, 5, 10, 20, 50, 100, 1000, 5000, 10000]);
   });
 });
 

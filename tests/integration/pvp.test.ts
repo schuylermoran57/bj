@@ -49,8 +49,8 @@ import {
 const CHAIN_ID = 31337;
 const CONTRACT = '0x1111111111111111111111111111111111111111';
 const CONTRACT_2 = '0x2222222222222222222222222222222222222222';
-const TIER_20 = PVP_TIER_UNITS[0];
-const TIER_50 = PVP_TIER_UNITS[1];
+const TIER_20 = 20_000_000;
+const TIER_50 = 50_000_000;
 const ZERO_COMMIT = '0x0000000000000000000000000000000000000000000000000000000000000001';
 
 const alice = privateKeyToAccount(
@@ -416,7 +416,7 @@ describe('PvP HTTP API against postgres', () => {
       const aliceQueue = await send(app, '/api/pvp/queue', undefined, aliceAuth.cookie!);
       expect(aliceQueue.response.status).toBe(200);
       const aliceTiers = aliceQueue.json?.tiers as { tierUnits: number; queuedCount: number; place: number | null }[];
-      expect(aliceTiers).toHaveLength(6);
+      expect(aliceTiers).toHaveLength(PVP_TIER_UNITS.length);
       expect(aliceTiers.find((t) => t.tierUnits === TIER_20)).toEqual({
         tierUnits: TIER_20,
         queuedCount: 3,

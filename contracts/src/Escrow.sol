@@ -31,6 +31,9 @@ contract Escrow is Ownable, Pausable, ReentrancyGuard {
     uint256 public constant FEE_DENOM = 1000;
     uint256 public constant REFUND_WINDOW = 10 minutes;
 
+    uint256 public constant TIER_1 = 1_000_000;
+    uint256 public constant TIER_5 = 5_000_000;
+    uint256 public constant TIER_10 = 10_000_000;
     uint256 public constant TIER_20 = 20_000_000;
     uint256 public constant TIER_50 = 50_000_000;
     uint256 public constant TIER_100 = 100_000_000;
@@ -191,8 +194,9 @@ contract Escrow is Ownable, Pausable, ReentrancyGuard {
     }
 
     function isValidTier(uint256 tier) public pure returns (bool) {
-        return tier == TIER_20 || tier == TIER_50 || tier == TIER_100 || tier == TIER_1000
-            || tier == TIER_5000 || tier == TIER_10000;
+        return tier == TIER_1 || tier == TIER_5 || tier == TIER_10 || tier == TIER_20
+            || tier == TIER_50 || tier == TIER_100 || tier == TIER_1000 || tier == TIER_5000
+            || tier == TIER_10000;
     }
 
     function join(uint256 tier, bytes32 commit)

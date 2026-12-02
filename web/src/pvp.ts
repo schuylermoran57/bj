@@ -75,10 +75,14 @@ const root: Element = rootElement;
 const config = loadPvpConfig(import.meta.env);
 const readyConfig = pvpConfigReady(config) ? config : null;
 const initialInvite = parseDirectInviteParams(window.location.search);
+const defaultTierIdx =
+  config.chainId === ANVIL_CHAIN_ID
+    ? Math.max(0, (PVP_TIERS_USDC as readonly number[]).indexOf(20))
+    : 0;
 const initialTierIdx =
   initialInvite?.tierUsdc !== null && initialInvite?.tierUsdc !== undefined
     ? Math.max(0, (PVP_TIERS_USDC as readonly number[]).indexOf(initialInvite.tierUsdc))
-    : 0;
+    : defaultTierIdx;
 
 const state: PvpViewModel = {
   config,

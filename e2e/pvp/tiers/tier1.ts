@@ -2060,7 +2060,7 @@ export function registerTier1(): void {
       const { response, json } = await bobClient.request('/api/pvp/queue?chainId=31337');
       assertEq(response.status, 200, 'queue status');
       const tiers = json?.tiers as { tierUnits: number; queuedCount: number; place: number | null }[];
-      assertEq(tiers.length, 6, '6 tiers');
+      assertEq(tiers.length, PVP_TIER_UNITS.length, 'all configured tiers');
       const t20 = tiers.find((t) => t.tierUnits === 20_000_000)!;
       assertEq(t20.queuedCount, 2, 'direct ticket excluded from FIFO queuedCount');
       assertEq(t20.place, 1, 'bob has 1 ahead');

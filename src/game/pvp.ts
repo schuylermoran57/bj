@@ -14,8 +14,11 @@ export const PVP_DECKS = 6;
 export const PVP_SHOE_SIZE = 312;
 export const PVP_ACTION_DOMAIN = 'freebj.pvp.action.v1';
 
-export const PVP_TIERS_USDC = [20, 50, 100, 1_000, 5_000, 10_000] as const;
+export const PVP_TIERS_USDC = [1, 5, 10, 20, 50, 100, 1_000, 5_000, 10_000] as const;
 export const PVP_TIER_UNITS = [
+  1_000_000,
+  5_000_000,
+  10_000_000,
   20_000_000,
   50_000_000,
   100_000_000,

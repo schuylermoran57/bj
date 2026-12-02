@@ -378,8 +378,11 @@ contract EscrowTest is Test {
     }
 
     function test_allSixValidTiersJoinLockPairAndPullExactAmount() public {
-        uint256[6] memory tiers = [
-            uint256(20_000_000),
+        uint256[9] memory tiers = [
+            uint256(1_000_000),
+            5_000_000,
+            10_000_000,
+            20_000_000,
             50_000_000,
             100_000_000,
             1_000_000_000,
@@ -423,7 +426,7 @@ contract EscrowTest is Test {
 
     function test_invalidTierReverts() public {
         uint256[6] memory badTiers =
-            [uint256(0), 1_000_000, 19_999_999, 20_000_001, 500_000_000, 10_000_000_001];
+            [uint256(0), 2_000_000, 19_999_999, 20_000_001, 500_000_000, 10_000_000_001];
         uint256 validBefore = block.timestamp + 1 hours;
 
         for (uint256 i = 0; i < badTiers.length; i++) {
