@@ -92,10 +92,18 @@ function mountStatic(app: Hono<AppEnv>, root: string, rpsOrigin?: string, pvpOri
     sendHtml(c, await readFile(join(root, 'rps.html'), 'utf8'), rpsContentSecurityPolicy(rpsOrigin)),
   );
   app.get('/pvp', async (c) =>
-    sendHtml(c, await readFile(join(root, 'pvp.html'), 'utf8'), pvpContentSecurityPolicy(pvpOrigin)),
+    sendHtml(
+      c,
+      injectPvpOpenGraph(await readFile(join(root, 'pvp.html'), 'utf8'), c.req.url),
+      pvpContentSecurityPolicy(pvpOrigin),
+    ),
   );
   app.get('/pvp/', async (c) =>
-    sendHtml(c, await readFile(join(root, 'pvp.html'), 'utf8'), pvpContentSecurityPolicy(pvpOrigin)),
+    sendHtml(
+      c,
+      injectPvpOpenGraph(await readFile(join(root, 'pvp.html'), 'utf8'), c.req.url),
+      pvpContentSecurityPolicy(pvpOrigin),
+    ),
   );
   app.get('/assets/*', async (c) => {
     const file = resolveAsset(root, c.req.path);
@@ -106,6 +114,56 @@ function mountStatic(app: Hono<AppEnv>, root: string, rpsOrigin?: string, pvpOri
       'Content-Type': CONTENT_TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream',
     });
   });
+}
+
+function escapeHtmlAttr(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+export function injectPvpOpenGraph(html: string, requestUrl: string): string {
+  let sp: URLSearchParams;
+  let cleanHref = requestUrl;
+  try {
+    const parsed = new URL(requestUrl);
+    sp = parsed.searchParams;
+    cleanHref = parsed.toString();
+  } catch {
+    return html;
+  }
+
+  const rawTier = sp.get('tier')?.trim() ?? '';
+  const tierNum = /^[1-9][0-9]*$/.test(rawTier) ? Number(rawTier) : null;
+  const directId = sp.get('direct')?.trim() ?? '';
+  const queueTicket = sp.get('ticket')?.trim() ?? '';
+  const isDirect = /^[1-9][0-9]*$/.test(directId);
+  const isChallenge = sp.get('challenge') === '1' || tierNum !== null;
+
+  const title =
+    tierNum !== null && (isDirect || isChallenge)
+      ? `$${tierNum.toLocaleString('en-US')} USDC Heads-Up Blackjack Challenge`
+      : 'PvP Blackjack on Base (USDC)';
+
+  const description = isDirect
+    ? `Private heads-up USDC Blackjack invite (Ticket #${directId}) on Base. Connect wallet to accept.`
+    : tierNum !== null
+      ? `Tap to play heads-up Blackjack for $${tierNum.toLocaleString('en-US')} USDC on Base${/^[1-9][0-9]*$/.test(queueTicket) ? ` (Ticket #${queueTicket})` : ''}.`
+      : 'Provably fair heads-up USDC Blackjack on Base — $1 to $10,000 tables.';
+
+  const ogTags = [
+    `<meta property="og:type" content="website">`,
+    `<meta property="og:title" content="${escapeHtmlAttr(title)}">`,
+    `<meta property="og:description" content="${escapeHtmlAttr(description)}">`,
+    `<meta property="og:url" content="${escapeHtmlAttr(cleanHref)}">`,
+    `<meta name="twitter:card" content="summary">`,
+    `<meta name="twitter:title" content="${escapeHtmlAttr(title)}">`,
+    `<meta name="twitter:description" content="${escapeHtmlAttr(description)}">`,
+  ].join('\n    ');
+
+  return html.replace('</head>', `    ${ogTags}\n  </head>`);
 }
 
 function sendHtml(c: Context, html: string, policy: string): Response {

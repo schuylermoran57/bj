@@ -39,11 +39,16 @@ import {
 } from '../web/src/pvp/config.ts';
 import {
   buildDirectInviteUrl,
+  buildQueueChallengeUrl,
   copyText,
+  formatInviteMessage,
   parseDirectInviteParams,
   parseInviteInput,
+  parseQueueChallengeParams,
   shareInviteLink,
+  shareQueueChallenge,
 } from '../web/src/pvp/invite.ts';
+import { injectPvpOpenGraph } from '../src/app.ts';
 import { encodeQr, renderQrSvg } from '../web/src/pvp/qr.ts';
 import { loadSeedSig, saveSeedSig, seedStorageKey } from '../web/src/pvp/seed-store.ts';
 import { formatUnits, render, type PvpViewModel } from '../web/src/pvp/view.ts';
@@ -1472,5 +1477,97 @@ describe('Tier 5 Test B4 — web/src/pvp/chain.ts EIP-1193 & viem transport test
     expect(html).toContain('https://sepolia.basescan.org/tx/');
     expect(html).toContain('data-testid="sound-toggle"');
     expect(html).toContain('Sound Off');
+  });
+
+  it('builds and parses zero-address queue challenge invite links, messages, banners, and OG tags', async () => {
+    const qUrl = buildQueueChallengeUrl('https://freebj.example/pvp?old=1#x', {
+      tierUsdc: 5,
+      creator: ALICE,
+      ticketId: 7,
+    });
+    expect(qUrl).toBe(
+      `https://freebj.example/pvp?challenge=1&tier=5&from=${ALICE.toLowerCase()}&ticket=7`,
+    );
+
+    const parsed = parseQueueChallengeParams(new URL(qUrl).search);
+    expect(parsed).toEqual({
+      tierUsdc: 5,
+      creator: ALICE.toLowerCase(),
+      ticketId: 7,
+    });
+    expect(parseQueueChallengeParams('?direct=7&tier=5')).toBeNull();
+
+    const msg = formatInviteMessage({
+      mode: 'queue',
+      inviteUrl: qUrl,
+      tierUsdc: 5,
+      ticketId: 7,
+    });
+    expect(msg).toContain('Play me heads-up Blackjack for $5 USDC on Base!');
+    expect(msg).toContain('Ticket #7');
+    expect(msg).toContain(qUrl);
+
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const shareOutcome = await shareQueueChallenge(qUrl, 5, 7, {
+      navigator: { clipboard: { writeText } as unknown as Clipboard },
+    });
+    expect(shareOutcome).toBe('copied');
+    expect(writeText).toHaveBeenCalledWith(msg);
+
+    const htmlQueued = render(
+      baseModel({
+        queue: {
+          wallet: ALICE.toLowerCase(),
+          tiers: PVP_TIER_UNITS.map((tierUnits) => ({
+            tierUnits,
+            queuedCount: tierUnits === 5_000_000 ? 1 : 0,
+            place: tierUnits === 5_000_000 ? 0 : null,
+          })),
+          openTicket: {
+            ticketId: 7,
+            chainId: 31337,
+            contract: ESCROW.toLowerCase(),
+            wallet: ALICE.toLowerCase(),
+            mode: 'queue',
+            tierUnits: 5_000_000,
+            queueIndex: 1,
+            status: 'queued',
+            matchId: null,
+            queuedAt: '2026-12-03T00:00:00Z',
+          },
+          activeMatch: null,
+        },
+      }),
+    );
+    expect(htmlQueued).toContain('data-testid="copy-queue-invite-msg"');
+    expect(htmlQueued).toContain('data-testid="share-queue-invite"');
+    expect(htmlQueued).toContain('data-testid="copy-my-wallet"');
+
+    const htmlChallenged = render(
+      baseModel({
+        account: BOB,
+        sessionWallet: BOB.toLowerCase(),
+        challengeParams: parsed,
+        queue: {
+          wallet: BOB.toLowerCase(),
+          tiers: PVP_TIER_UNITS.map((tierUnits) => ({
+            tierUnits,
+            queuedCount: tierUnits === 5_000_000 ? 1 : 0,
+            place: null,
+          })),
+          openTicket: null,
+          activeMatch: null,
+        },
+      }),
+    );
+    expect(htmlChallenged).toContain('data-testid="queue-challenge-banner"');
+    expect(htmlChallenged).toContain('1 player waiting in the $5 queue right now!');
+
+    const ogHtml = injectPvpOpenGraph(
+      '<!doctype html><html><head><title>Free BJ PvP</title></head><body></body></html>',
+      qUrl,
+    );
+    expect(ogHtml).toContain('content="$5 USDC Heads-Up Blackjack Challenge"');
+    expect(ogHtml).toContain('Ticket #7');
   });
 });

@@ -16,7 +16,12 @@ import type {
 } from './api.ts';
 import type { OnChainDirectTicket, PvpChainSnapshot } from './chain.ts';
 import { ANVIL_CHAIN_ID, pvpChainMeta, type PvpConfig } from './config.ts';
-import { buildDirectInviteUrl, type DirectInviteParams } from './invite.ts';
+import {
+  buildDirectInviteUrl,
+  buildQueueChallengeUrl,
+  type DirectInviteParams,
+  type QueueChallengeParams,
+} from './invite.ts';
 import { renderQrSvg } from './qr.ts';
 import { buildWalletDeepLinks } from './wallets.ts';
 
@@ -48,6 +53,7 @@ export interface PvpViewModel {
   opponentInput: string;
   inviteLookupInput: string;
   inviteParams: DirectInviteParams | null;
+  challengeParams?: QueueChallengeParams | null;
   lookupTicket: DirectTicketView | null;
   onChainDirectTicket: OnChainDirectTicket | null;
   inviteLookupError: string | null;
@@ -165,6 +171,11 @@ function renderHeader(model: PvpViewModel): string {
             : ''
         }
         ${
+          model.account
+            ? `<button class="ghost" type="button" data-action="copy-my-wallet" data-wallet="${escapeHtml(model.account)}" data-testid="copy-my-wallet">Copy My 0x…</button>`
+            : ''
+        }
+        ${
           authed
             ? `<button class="ghost" type="button" data-action="logout" data-testid="logout-button" ${disabledAttr(model.busy)}>Sign Out</button>`
             : ''
@@ -183,6 +194,7 @@ function renderNoWallet(model: PvpViewModel): string {
 
   return `<div class="pvp-single-col">
     ${renderInvitePreviewBanner(model)}
+    ${renderQueueChallengeBanner(model)}
     <section class="panel pvp-panel" data-testid="ios-wallet-guide">
       <h2>Open in a Wallet Browser</h2>
       <p class="fine">${escapeHtml(iosNote)}</p>
@@ -204,6 +216,7 @@ function renderNoWallet(model: PvpViewModel): string {
 function renderDisconnected(model: PvpViewModel): string {
   return `<div class="pvp-single-col">
     ${renderInvitePreviewBanner(model)}
+    ${renderQueueChallengeBanner(model)}
     <section class="felt pvp-felt pvp-card-panel">
       <h2>Connect Your Wallet</h2>
       <p>Connect your Ethereum wallet on chain ${model.config.chainId} to join the public queue or play a friend directly.</p>
@@ -217,6 +230,7 @@ function renderDisconnected(model: PvpViewModel): string {
 function renderAuthNeeded(model: PvpViewModel): string {
   return `<div class="pvp-single-col">
     ${renderInvitePreviewBanner(model)}
+    ${renderQueueChallengeBanner(model)}
     <section class="felt pvp-felt pvp-card-panel">
       <h2>Sign In to PvP Table</h2>
       <p>Sign a one-time login message with <span class="pvp-mono">${escapeHtml(shortAddress(model.account ?? ''))}</span> to read queue state, reveals, and direct invites.</p>
@@ -241,6 +255,7 @@ function renderLobby(model: PvpViewModel): string {
     ${pausedBanner}
     ${pendingJoinBanner}
     ${renderInvitePreviewBanner(model)}
+    ${renderQueueChallengeBanner(model)}
     <div class="pvp-tabs" role="tablist" aria-label="Match mode">
       <button class="pvp-tab" type="button" role="tab" aria-selected="${model.lobbyTab === 'queue'}" data-action="tab" data-tab="queue" data-testid="tab-queue">Public Queue</button>
       <button class="pvp-tab" type="button" role="tab" aria-selected="${model.lobbyTab === 'direct'}" data-action="tab" data-tab="direct" data-testid="tab-direct">Play a Friend</button>
@@ -345,24 +360,53 @@ function renderQueueTab(model: PvpViewModel): string {
     </div>
     ${
       openTicket
-        ? `<div class="match-panel pvp-ticket-box" data-testid="open-ticket">
+        ? (() => {
+            const openTierUsdc = Math.round(openTicket.tierUnits / 1_000_000);
+            const qInviteUrl = buildQueueChallengeUrl(model.currentUrl, {
+              tierUsdc: openTierUsdc,
+              creator: model.account,
+              ticketId: openTicket.ticketId,
+            });
+            return `<div class="match-panel pvp-ticket-box" data-testid="open-ticket">
             <h3>Open Queue Ticket #${openTicket.ticketId}</h3>
             <p>Stake: <strong>$${formatWholeUsdc(openTicket.tierUnits)} USDC</strong></p>
-            <p class="fine">${escapeHtml(formatQueuePlace(model.queue, openTicket.tierUnits))}</p>
+            <p class="fine">${escapeHtml(formatQueuePlace(model.queue, openTicket.tierUnits))} — send this invite link to a friend to match immediately:</p>
             <div class="pvp-inline-actions">
+              <button class="deal" type="button" data-action="copy-invite-msg" data-mode="queue" data-invite-url="${escapeHtml(qInviteUrl)}" data-tier-usdc="${openTierUsdc}" data-ticket-id="${openTicket.ticketId}" data-testid="copy-queue-invite-msg">Copy Invite Message</button>
+              <button class="ghost" type="button" data-action="share-queue-invite" data-invite-url="${escapeHtml(qInviteUrl)}" data-tier-usdc="${openTierUsdc}" data-ticket-id="${openTicket.ticketId}" data-testid="share-queue-invite">Share Invite</button>
               <button class="action danger" type="button" data-action="cancel-ticket" data-ticket-id="${openTicket.ticketId}" data-testid="cancel-ticket" ${disabledAttr(model.busy)}>Cancel &amp; Claim</button>
             </div>
-          </div>`
+          </div>`;
+          })()
         : pendingQueue
-          ? `<div class="match-panel pvp-ticket-box" data-testid="pending-ticket">
+          ? (() => {
+              const pendTierUsdc = Math.round(pendingQueue.tierUnits / 1_000_000);
+              const qInviteUrl = buildQueueChallengeUrl(model.currentUrl, {
+                tierUsdc: pendTierUsdc,
+                creator: model.account,
+                ticketId: pendingQueue.ticketId,
+              });
+              return `<div class="match-panel pvp-ticket-box" data-testid="pending-ticket">
               <h3>Queue Ticket #${pendingQueue.ticketId} Confirmed</h3>
-              <p class="fine">Stake $${formatWholeUsdc(pendingQueue.tierUnits)} USDC locked. Waiting for chain worker indexing…</p>
-            </div>`
-          : `<div class="pvp-inline-actions">
+              <p class="fine">Stake $${formatWholeUsdc(pendingQueue.tierUnits)} USDC locked. Waiting for chain worker indexing… Text a friend to jump in:</p>
+              <div class="pvp-inline-actions">
+                <button class="deal" type="button" data-action="copy-invite-msg" data-mode="queue" data-invite-url="${escapeHtml(qInviteUrl)}" data-tier-usdc="${pendTierUsdc}" data-ticket-id="${pendingQueue.ticketId}" data-testid="copy-pending-invite-msg">Copy Invite Message</button>
+                <button class="ghost" type="button" data-action="share-queue-invite" data-invite-url="${escapeHtml(qInviteUrl)}" data-tier-usdc="${pendTierUsdc}" data-ticket-id="${pendingQueue.ticketId}">Share Invite</button>
+              </div>
+            </div>`;
+            })()
+          : (() => {
+              const preInviteUrl = buildQueueChallengeUrl(model.currentUrl, {
+                tierUsdc: selectedTierUsdc,
+                creator: model.account,
+              });
+              return `<div class="pvp-inline-actions">
               <button class="deal pvp-cta" type="button" data-action="join-queue" data-testid="join-queue" ${disabledAttr(model.busy || paused || hasQueuedOrActive || !enoughBalance)}>
                 ${enoughBalance ? `Join $${selectedTierUsdc.toLocaleString('en-US')} Queue` : `Need $${selectedTierUsdc.toLocaleString('en-US')} USDC`}
               </button>
-            </div>`
+              <button class="ghost" type="button" data-action="copy-invite-msg" data-mode="queue" data-invite-url="${escapeHtml(preInviteUrl)}" data-tier-usdc="${selectedTierUsdc}" data-testid="copy-prequeue-invite">Copy $${selectedTierUsdc.toLocaleString('en-US')} Invite Message</button>
+            </div>`;
+            })()
     }
   </section>`;
 }
@@ -544,10 +588,38 @@ function renderInviteShareCard(
     <input class="pvp-input pvp-mono" type="text" readonly value="${escapeHtml(inviteUrl)}" aria-label="Direct invite URL" data-testid="direct-invite-url" />
     <div class="pvp-inline-actions">
       <button class="deal" type="button" data-action="share-invite" data-invite-url="${escapeHtml(inviteUrl)}" data-tier-usdc="${tierUsdc}" data-ticket-id="${item.ticketId}" data-testid="share-invite">Share / AirDrop</button>
+      <button class="ghost" type="button" data-action="copy-invite-msg" data-mode="direct" data-invite-url="${escapeHtml(inviteUrl)}" data-tier-usdc="${tierUsdc}" data-ticket-id="${item.ticketId}" data-testid="copy-direct-invite-msg">Copy Message + Link</button>
       <button class="ghost" type="button" data-action="copy-invite" data-invite-url="${escapeHtml(inviteUrl)}" data-testid="copy-invite">Copy Link</button>
       <button class="action danger" type="button" data-action="cancel-ticket" data-ticket-id="${item.ticketId}" data-testid="cancel-direct-${item.ticketId}" ${disabledAttr(model.busy)}>Cancel &amp; Claim</button>
     </div>
   </article>`;
+}
+
+function renderQueueChallengeBanner(model: PvpViewModel): string {
+  const ch = model.challengeParams ?? null;
+  if (!ch) return '';
+  const tierUnits = ch.tierUsdc * 1_000_000;
+  const tierInfo = model.queue?.tiers.find((t) => t.tierUnits === tierUnits);
+  const queuedNow = tierInfo?.queuedCount ?? 0;
+  const isCreatorSelf = Boolean(model.account && ch.creator && sameAddress(model.account, ch.creator));
+
+  return `<section class="panel pvp-panel pvp-invite-preview" data-testid="queue-challenge-banner">
+    <div class="pvp-section-head">
+      <h2>Friend Challenge${ch.ticketId ? ` · Ticket #${ch.ticketId}` : ''}</h2>
+      <span class="pvp-badge">$${ch.tierUsdc.toLocaleString('en-US')} USDC</span>
+    </div>
+    ${ch.creator ? `<p class="fine pvp-mono">Challenger: ${escapeHtml(shortAddress(ch.creator))}</p>` : ''}
+    ${
+      isCreatorSelf
+        ? '<p class="fine">This is your own challenge link — send it to a friend (or open it in a second wallet) to match at this stake tier.</p>'
+        : queuedNow > 0
+          ? `<p class="fine"><strong>${queuedNow} player${queuedNow === 1 ? '' : 's'} waiting in the $${ch.tierUsdc.toLocaleString('en-US')} queue right now!</strong> Connect your wallet and click <strong>Join $${ch.tierUsdc.toLocaleString('en-US')} Queue</strong> below to start the hand.</p>`
+          : `<p class="fine">Stake tier pre-selected to <strong>$${ch.tierUsdc.toLocaleString('en-US')} USDC</strong>. Connect your wallet and click <strong>Join $${ch.tierUsdc.toLocaleString('en-US')} Queue</strong> to play.</p>`
+    }
+    <div class="pvp-inline-actions">
+      <button class="ghost" type="button" data-action="dismiss-challenge" data-testid="dismiss-challenge">Dismiss</button>
+    </div>
+  </section>`;
 }
 
 function renderInvitePreviewBanner(model: PvpViewModel): string {

@@ -62,6 +62,7 @@ export interface IndexerOptions {
   escrowAddress: Address;
   startBlock?: bigint;
   blocksBack?: number;
+  confirmations?: number;
 }
 
 export interface IndexResult {
@@ -116,7 +117,14 @@ async function resolveTargetBlock(
   publicClient: PublicClient,
   chainId: number,
   lastFinalized: bigint | null,
+  confirmations?: number,
 ): Promise<bigint> {
+  if (confirmations !== undefined && confirmations >= 0) {
+    const latestNum = await publicClient.getBlockNumber({ cacheTime: 0 });
+    const conf = BigInt(confirmations);
+    return latestNum > conf ? latestNum - conf : 0n;
+  }
+
   let finalizedNum: bigint | null = null;
   try {
     const finalizedBlock = await publicClient.getBlock({ blockTag: 'finalized' });
@@ -195,9 +203,18 @@ export async function indexOnce(opts: IndexerOptions): Promise<IndexResult> {
   const lastFinalized =
     cursorRes.rows.length > 0 ? BigInt(cursorRes.rows[0]!.last_finalized_block) : null;
 
-  const targetBlock = await resolveTargetBlock(publicClient, chainId, lastFinalized);
+  const targetBlock = await resolveTargetBlock(
+    publicClient,
+    chainId,
+    lastFinalized,
+    opts.confirmations,
+  );
 
-  if (chainId === 31337 && lastFinalized !== null && targetBlock < lastFinalized) {
+  if (
+    (chainId === 31337 || opts.confirmations !== undefined) &&
+    lastFinalized !== null &&
+    targetBlock < lastFinalized
+  ) {
     console.warn(
       `Chain ${chainId} target block (${targetBlock}) is behind cursor (${lastFinalized}); skipping pass`,
     );

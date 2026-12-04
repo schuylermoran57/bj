@@ -31,6 +31,7 @@ interface WorkerConfig {
   pollMs: number;
   startBlock: bigint;
   blocksBack: number;
+  confirmations: number | undefined;
 }
 
 function requiredEnv(env: NodeJS.ProcessEnv, key: string): string {
@@ -92,6 +93,12 @@ function parseWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
     throw new Error('PVP_WORKER_BLOCKS_BACK must be a non-negative integer');
   }
 
+  const confRaw = env.PVP_CONFIRMATIONS?.trim();
+  const confirmations = confRaw !== undefined && confRaw !== '' ? Number(confRaw) : undefined;
+  if (confirmations !== undefined && (!Number.isSafeInteger(confirmations) || confirmations < 0)) {
+    throw new Error('PVP_CONFIRMATIONS must be a non-negative integer');
+  }
+
   return {
     databaseUrl,
     chainId,
@@ -102,6 +109,7 @@ function parseWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
     pollMs,
     startBlock,
     blocksBack,
+    confirmations,
   };
 }
 
@@ -270,6 +278,7 @@ async function runWorkerPass(): Promise<void> {
     escrowAddress: config.escrowAddress,
     startBlock: config.startBlock,
     blocksBack: config.blocksBack,
+    ...(config.confirmations !== undefined ? { confirmations: config.confirmations } : {}),
   });
   if (stopping) return;
 

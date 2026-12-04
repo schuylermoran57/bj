@@ -50,9 +50,12 @@ import { ANVIL_CHAIN_ID, loadPvpConfig, pvpConfigReady } from './pvp/config.ts';
 import {
   buildDirectInviteUrl,
   copyText,
+  formatInviteMessage,
   parseDirectInviteParams,
   parseInviteInput,
+  parseQueueChallengeParams,
   shareInviteLink,
+  shareQueueChallenge,
 } from './pvp/invite.ts';
 import { loadSeedSig, saveSeedSig, seedStorageKey } from './pvp/seed-store.ts';
 import {
@@ -75,13 +78,17 @@ const root: Element = rootElement;
 const config = loadPvpConfig(import.meta.env);
 const readyConfig = pvpConfigReady(config) ? config : null;
 const initialInvite = parseDirectInviteParams(window.location.search);
+const initialChallenge = initialInvite
+  ? null
+  : parseQueueChallengeParams(window.location.search);
 const defaultTierIdx =
   config.chainId === ANVIL_CHAIN_ID
     ? Math.max(0, (PVP_TIERS_USDC as readonly number[]).indexOf(20))
     : 0;
+const requestedTierUsdc = initialInvite?.tierUsdc ?? initialChallenge?.tierUsdc ?? null;
 const initialTierIdx =
-  initialInvite?.tierUsdc !== null && initialInvite?.tierUsdc !== undefined
-    ? Math.max(0, (PVP_TIERS_USDC as readonly number[]).indexOf(initialInvite.tierUsdc))
+  requestedTierUsdc !== null && requestedTierUsdc !== undefined
+    ? Math.max(0, (PVP_TIERS_USDC as readonly number[]).indexOf(requestedTierUsdc))
     : defaultTierIdx;
 
 const state: PvpViewModel = {
@@ -103,6 +110,7 @@ const state: PvpViewModel = {
   opponentInput: '',
   inviteLookupInput: '',
   inviteParams: initialInvite,
+  challengeParams: initialChallenge,
   lookupTicket: null,
   onChainDirectTicket: null,
   inviteLookupError: null,
@@ -216,6 +224,53 @@ root.addEventListener('click', (event) => {
     return;
   }
 
+  if (action === 'share-queue-invite') {
+    const url = button.dataset.inviteUrl ?? '';
+    const tierUsdc = Number(button.dataset.tierUsdc ?? '1');
+    const rawTicket = Number(button.dataset.ticketId ?? '0');
+    const ticketId = Number.isSafeInteger(rawTicket) && rawTicket > 0 ? rawTicket : null;
+    if (url) {
+      void shareQueueChallenge(url, tierUsdc, ticketId).then((outcome) => {
+        if (outcome === 'shared') state.notice = 'Challenge invite shared!';
+        else if (outcome === 'copied') state.notice = 'Invite message + link copied to clipboard!';
+        else if (outcome === 'manual') state.notice = `Share link: ${url}`;
+        paint();
+      });
+    }
+    return;
+  }
+
+  if (action === 'copy-invite-msg') {
+    const url = button.dataset.inviteUrl ?? '';
+    const mode = button.dataset.mode === 'direct' ? 'direct' : 'queue';
+    const tierUsdc = Number(button.dataset.tierUsdc ?? '1');
+    const rawTicket = Number(button.dataset.ticketId ?? '0');
+    const ticketId = Number.isSafeInteger(rawTicket) && rawTicket > 0 ? rawTicket : null;
+    if (url) {
+      const msg = formatInviteMessage({ mode, inviteUrl: url, tierUsdc, ticketId });
+      void copyText(msg).then((ok) => {
+        state.notice = ok
+          ? 'Invite message + link copied! Paste it into iMessage, Telegram, or Discord.'
+          : `Clipboard unavailable. Copy manually: ${msg}`;
+        paint();
+      });
+    }
+    return;
+  }
+
+  if (action === 'copy-my-wallet') {
+    const wallet = button.dataset.wallet ?? state.account ?? '';
+    if (wallet) {
+      void copyText(wallet).then((ok) => {
+        state.notice = ok
+          ? `Copied your wallet address (${wallet.slice(0, 6)}…${wallet.slice(-4)}).`
+          : `Wallet: ${wallet}`;
+        paint();
+      });
+    }
+    return;
+  }
+
   if (action === 'copy-invite' || action === 'copy-dapp-url') {
     const url =
       action === 'copy-invite' ? (button.dataset.inviteUrl ?? '') : window.location.href;
@@ -248,6 +303,12 @@ root.addEventListener('click', (event) => {
       state.selectedTierIndex = idx;
       paint();
     }
+    return;
+  }
+
+  if (action === 'dismiss-challenge') {
+    state.challengeParams = null;
+    paint();
     return;
   }
 
