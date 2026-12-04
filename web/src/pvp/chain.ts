@@ -1,6 +1,7 @@
 import {
   BaseError,
   ContractFunctionRevertedError,
+  HttpRequestError,
   UserRejectedRequestError,
   createPublicClient,
   createWalletClient,
@@ -746,6 +747,11 @@ export function pvpErrorText(error: unknown): string {
       const name = revert.data?.errorName ?? '';
       if (name && REVERT_TEXT[name]) return REVERT_TEXT[name];
       if (name) return name;
+    }
+    const httpFailure = error.walk((item) => item instanceof HttpRequestError);
+    if (httpFailure instanceof HttpRequestError) {
+      const status = httpFailure.status ? ` (HTTP ${httpFailure.status})` : '';
+      return `Can't reach the blockchain RPC${status}. Balances and tables may be stale; retrying automatically.`;
     }
     return error.shortMessage || error.message;
   }

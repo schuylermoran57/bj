@@ -12,6 +12,7 @@ import {
   encodeErrorResult,
   encodeEventTopics,
   encodeFunctionResult,
+  getAddress,
   keccak256,
   parseAbiParameters,
   RawContractError,
@@ -24,6 +25,11 @@ import {
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../src/app.ts';
+import {
+  formatPvpSiweMessage,
+  randomSiweNonce,
+  type PvpSiweFields,
+} from '../../src/auth/siwe-message.ts';
 import { ESCROW_ABI, ESCROW_EVENTS, indexOnce } from '../../src/chain/indexer.ts';
 import { submitLockPairs, submitSettles } from '../../src/chain/submit.ts';
 import {
@@ -281,6 +287,54 @@ describe('PvP HTTP API against postgres', () => {
   });
 
   describe('1. Session authentication & cookie isolation', () => {
+    it('accepts EIP-4361 (SIWE) login bound to this host and rejects other domains or addresses', async () => {
+      const pools = await getPools();
+      const app = makeApp(pools);
+      const siwe = (o: Partial<PvpSiweFields> & { issuedAt: string }) =>
+        formatPvpSiweMessage({
+          domain: 'localhost',
+          address: getAddress(alice.address),
+          uri: 'http://localhost',
+          chainId: CHAIN_ID,
+          nonce: randomSiweNonce(),
+          ...o,
+        });
+
+      const issuedAt = new Date().toISOString();
+      const ok = await pvpLogin(app, alice, { issuedAt, message: siwe({ issuedAt }) });
+      expect(ok.response.status).toBe(200);
+      expect(ok.json?.wallet).toBe(alice.address.toLowerCase());
+      expect(ok.cookie).toBeTruthy();
+
+      const phishing = await pvpLogin(app, alice, {
+        issuedAt,
+        message: siwe({ issuedAt, domain: 'evil.example', uri: 'https://evil.example' }),
+      });
+      expect(phishing.response.status).toBe(401);
+
+      const uriMismatch = await pvpLogin(app, alice, {
+        issuedAt,
+        message: siwe({ issuedAt, uri: 'https://evil.example' }),
+      });
+      expect(uriMismatch.response.status).toBe(401);
+
+      const otherAddress = await pvpLogin(app, alice, {
+        issuedAt,
+        message: siwe({ issuedAt, address: getAddress(bob.address) }),
+      });
+      expect(otherAddress.response.status).toBe(401);
+
+      const tsMismatch = await pvpLogin(app, alice, {
+        issuedAt,
+        message: siwe({ issuedAt: new Date(Date.now() - 1000).toISOString() }),
+      });
+      expect(tsMismatch.response.status).toBe(401);
+
+      const stale = new Date(Date.now() - 6 * 60 * 1000).toISOString();
+      const expired = await pvpLogin(app, alice, { issuedAt: stale, message: siwe({ issuedAt: stale }) });
+      expect(expired.response.status).toBe(401);
+    });
+
     it('rejects bad login signatures, wrong messages, and expired/malformed issuedAt with 401', async () => {
       const pools = await getPools();
       const app = makeApp(pools);

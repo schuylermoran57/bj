@@ -87,7 +87,6 @@ export function render(model: PvpViewModel): string {
       ${body}
       <footer class="footer pvp-footer">
         <span>Six decks · Dealer stands soft 17 · 0.1% win fee · 0% push fee</span>
-        <span class="footer-links"><a href="/">Practice table</a><a href="/rps">RPS</a></span>
       </footer>
     </main>
     ${renderDock(model)}
@@ -134,6 +133,7 @@ function renderHeader(model: PvpViewModel): string {
     <div class="brand">
       <h1>FREE BJ PVP</h1>
       <p>Heads-up USDC Blackjack · ${escapeHtml(chainLabel)}</p>
+      <p class="fine pvp-nav-links"><a href="/">Free practice table</a> · <a href="/rps">RPS</a></p>
     </div>
     <div class="stack pvp-stack">
       <div class="pvp-balances">

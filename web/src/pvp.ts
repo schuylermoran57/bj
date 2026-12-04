@@ -1,4 +1,5 @@
 import {
+  getAddress,
   isAddress,
   keccak256,
   type Hex,
@@ -13,6 +14,7 @@ import {
   visibleCardsHash,
   type PvpActionKind,
 } from '../../src/game/pvp.ts';
+import { formatPvpSiweMessage, randomSiweNonce } from '../../src/auth/siwe-message.ts';
 import './styles.css';
 import './pvp.css';
 import {
@@ -604,7 +606,14 @@ async function signIn(): Promise<void> {
     await ensurePvpChain(window.ethereum, readyConfig);
   }
   const issuedAt = new Date().toISOString();
-  const message = `freebj:pvp:login\n${issuedAt}`;
+  const message = formatPvpSiweMessage({
+    domain: window.location.host,
+    address: getAddress(state.account),
+    uri: window.location.origin,
+    chainId: readyConfig.chainId,
+    nonce: randomSiweNonce(),
+    issuedAt,
+  });
   const signature = await walletClient.signMessage({
     account: state.account,
     message,
@@ -644,6 +653,7 @@ async function refreshAll(): Promise<void> {
   const gen = ++generation;
   const scope: PvpScope = { chainId: readyConfig.chainId, escrow: readyConfig.escrow };
   let pollFailed = false;
+  let snapshotError: string | null = null;
 
   if (state.account) {
     try {
@@ -652,9 +662,10 @@ async function refreshAll(): Promise<void> {
       state.snapshot = snap;
     } catch (error) {
       if (gen !== generation) return;
-      setPollError(pvpErrorText(error));
-      paint();
-      return;
+      // Keep going: the PvP session lives in a server cookie, so an RPC outage
+      // must not hide a valid sign-in (that caused an endless Sign In loop).
+      snapshotError = pvpErrorText(error);
+      pollFailed = true;
     }
   }
 
@@ -762,7 +773,9 @@ async function refreshAll(): Promise<void> {
   }
 
   if (gen !== generation) return;
-  if (!pollFailed) {
+  if (snapshotError) {
+    setPollError(snapshotError);
+  } else if (!pollFailed) {
     clearPollError();
   }
   paint();

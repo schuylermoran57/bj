@@ -7,6 +7,7 @@ import { cookieOptions, PVP_COOKIE } from '../http/cookies.ts';
 import { HttpError } from '../http/errors.ts';
 import { clearFailures, noteFailure, tooManyFailures } from '../http/rate-limit.ts';
 import { isValidAddress, normalizeAddress, recoverEip191Address } from './eip191.ts';
+import { parsePvpSiweMessage } from './siwe-message.ts';
 
 const PVP_SESSION_HOURS = 12;
 const PVP_SESSION_MAX_AGE_SECONDS = 60 * 60 * PVP_SESSION_HOURS;
@@ -98,8 +99,16 @@ export function mountPvpAuth(app: Hono<AppEnv>, deps: AppDeps): void {
     }
 
     if (message !== formatPvpLoginMessage(issuedAt)) {
-      noteFailure(key, LOGIN_WINDOW_MS);
-      throw new HttpError(401, 'Invalid login message');
+      const siwe = parsePvpSiweMessage(message);
+      if (
+        !siwe ||
+        siwe.issuedAt !== issuedAt ||
+        siwe.address.toLowerCase() !== wallet ||
+        !siweDomainAllowed(c, siwe.domain, siwe.uri)
+      ) {
+        noteFailure(key, LOGIN_WINDOW_MS);
+        throw new HttpError(401, 'Invalid login message');
+      }
     }
 
     let recovered: string;
@@ -152,4 +161,27 @@ function clientKey(c: Context): string {
   const forwarded = c.req.header('x-forwarded-for');
   if (!forwarded) return 'local';
   return forwarded.split(',')[0]?.trim() || 'local';
+}
+
+/**
+ * The SIWE domain must be the host this request arrived on, so a signature
+ * collected by some other site cannot be replayed here. The URI must be that
+ * same host's origin.
+ */
+function siweDomainAllowed(c: Context, domain: string, uri: string): boolean {
+  const hosts = new Set<string>();
+  for (const raw of [c.req.header('x-forwarded-host'), c.req.header('host')]) {
+    for (const part of (raw ?? '').split(',')) {
+      const h = part.trim().toLowerCase();
+      if (h) hosts.add(h);
+    }
+  }
+  try {
+    hosts.add(new URL(c.req.url).host.toLowerCase());
+  } catch {
+    // Ignore unparsable request URLs.
+  }
+  const d = domain.toLowerCase();
+  if (!hosts.has(d)) return false;
+  return uri === `https://${domain}` || uri === `http://${domain}`;
 }
